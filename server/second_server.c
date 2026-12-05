@@ -1,0 +1,218 @@
+#include "server.h"
+
+#define SERV_IP "172.28.177.15"
+#define SERV_PORT 4465
+#define BACKLOG 10
+
+int main()
+{
+	int sockfd, new_fd;
+	struct sockaddr_in my_addr;
+	struct sockaddr_in their_addr;
+	unsigned int sin_size;
+	
+	int rcv_byte1, rcv_byte2;
+	char id[20];
+	char pw[20];
+	char succ_msg[50] = {0};
+	char fail_msg[50] = {0};
+
+	int val = 1;
+	pid_t pid;
+	
+	if (Private_Files_Init() != 0)
+    {
+        printf("Private initialization failed\n");
+        return 1;
+    }
+
+    sockfd = socket(AF_INET, SOCK_STREAM, 0);
+	if(sockfd == -1)
+	{
+		perror("Server-socket() error lol!");
+		exit(1);
+	}
+	else printf("Server-socket() sockfd is OK..\n");
+	
+	my_addr.sin_family = AF_INET;
+	my_addr.sin_port = htons(SERV_PORT);
+	my_addr.sin_addr.s_addr = INADDR_ANY;
+	memset(&(my_addr.sin_zero), 0, 8);
+	
+	if(setsockopt(sockfd, SOL_SOCKET, SO_REUSEADDR, (char*)&val, sizeof(val))<0
+	){
+		perror("setsockopt");
+		close(sockfd);
+		return -1;
+	}
+	if(bind(sockfd, (struct sockaddr *)&my_addr, sizeof(struct sockaddr)) == -
+	1){
+		perror("Server-bind() error lol!");
+	}
+	else printf("Server-bind() is Ok..\n");
+
+	if(listen(sockfd, BACKLOG) == -1)
+	{
+		perror("listen() error lol!");
+		exit(1);
+	}
+	else printf("listen () is OK...\n\n");
+
+	sin_size = sizeof(struct sockaddr_in);
+
+	while(1)
+	{
+		new_fd = accept(sockfd, (struct sockaddr *)&their_addr, &sin_size);
+		printf("accept() is OK....\n\n");
+		pid = fork();
+
+		if(pid == -1)
+		{
+			perror("fork error\n");
+			close(new_fd);
+			exit(1);
+		}
+		else if(pid == 0)
+		{	
+			if (Send_Data(new_fd, INIT_MSG, sizeof(INIT_MSG)) == -1)
+			{
+				close(new_fd);
+				close(sockfd);
+				exit(1);
+			}
+
+			int request = Receive_Option(new_fd);
+			if (request == -1)
+			{
+				close(new_fd);
+				close(sockfd);
+				exit(1);
+			}
+
+			if (request == LOG_IN)
+			{
+				do
+            	{	
+					if (Receive_Data(new_fd, id, sizeof(id)) == -1 || Receive_Data(new_fd, pw, sizeof(pw)) == -1)
+					{
+						printf("Receive login information fail\n");
+						break;
+					}
+
+					id[sizeof(id) - 1] = '\0';
+					pw[sizeof(pw) - 1] = '\0';
+
+					printf("=======================\nUser Information\nID : %s\n=======================\n", id);
+					int auth_result = Check_Account(id, pw);
+					if(auth_result == 1)
+					{
+						char client_ip[INET_ADDRSTRLEN];
+
+						if (inet_ntop(AF_INET, &their_addr.sin_addr,
+									client_ip, sizeof(client_ip)) == NULL)
+						{
+							perror("Get client IP");
+							break;
+						}
+
+						if (Update_Client_Info(id, client_ip,
+											ntohs(their_addr.sin_port)) != 0)
+						{
+							printf("Update client information failed\n");
+						}
+
+						snprintf(succ_msg, sizeof(succ_msg),"Log-in success!! [%s] *^^*\n", id);
+						Send_Data(new_fd, succ_msg, sizeof(succ_msg));
+
+						int option;
+						while(1)
+						{	
+							if (Send_Data(new_fd, MENU_MSG, strlen(MENU_MSG)) == -1)
+							{
+								printf("Send menu fail\n");
+								break;
+							}
+							option = Receive_Option(new_fd);
+
+							if(option == -1)
+							{
+								printf("Receive option fail\n");
+								break;
+							}
+
+							switch(option)
+							{
+								case SEND_FILE_LIST:
+									printf("Receive File List Request\n");
+									Receive_List_File(new_fd, id);
+									break;
+
+								case RECEIVE_FULL_LIST:
+									printf("Send Full File List Request\n");
+									Write_Full_Lists();
+									break;
+
+								case LOG_OUT:
+									printf("Client %s Logout\n", id);
+									close(new_fd);
+									close(sockfd);
+									exit(0);
+
+								default:
+									printf("Invalid Option : %d\n", option);
+									break;
+							}
+						}
+						break;
+					}
+					else if (auth_result == 0)
+					{
+						snprintf(fail_msg, sizeof(fail_msg), "%s", FAIL_MSG);
+
+						if (Send_Data(new_fd, fail_msg, sizeof(fail_msg)) == -1)
+						{
+							printf("Send login fail message error\n");
+							break;
+						}
+
+						printf("Login failed: %s\n", id);
+						continue;
+					}
+					else
+					{
+						printf("Account database error\n");
+						break;
+					}
+            	}while(1);
+			}
+			else if (request == CREATE_ACCOUNT)
+			{
+				printf("Create Account Request\n");
+
+				if (Create_Account(new_fd) != 0)
+				{
+					printf("Account creation failed\n");
+				}
+			}
+			else
+			{
+				printf("Invalid initial request: %d\n", request);
+			}
+			
+			close(new_fd);
+			close(sockfd);
+			exit(0);
+		}
+		else
+		{
+			close(new_fd);
+			while(waitpid(-1, NULL, WNOHANG) > 0);
+		}
+	}
+	
+	close(sockfd);
+	return 0;
+}
+
+
+

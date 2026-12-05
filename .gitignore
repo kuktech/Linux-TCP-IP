@@ -1,0 +1,16 @@
+# Compiled executables
+/client/client
+/server/server
+/server/server (2)
+
+# Object and binary files
+*.o
+*.out
+
+# Build directories
+build/
+cmake-build-*/
+
+# Temporary files
+*.tmp
+*~

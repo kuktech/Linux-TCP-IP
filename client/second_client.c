@@ -1,0 +1,206 @@
+#include "client.h"
+
+#define SERV_IP "172.28.177.15"
+#define SERV_PORT 4465
+#define P2P_port 4466
+
+int main()
+{
+	int sockfd;
+	struct sockaddr_in dest_addr;
+	int rcv_byte1, rcv_byte2;
+	char msg1[512];
+	char msg2[50] = {0};
+
+	char id[20];
+	char pw[20];
+
+	sockfd = socket(AF_INET, SOCK_STREAM, 0);
+
+	if(sockfd == -1)
+	{
+		perror("Client-socket() error lol!");
+		exit(1);
+	}
+	else printf("Client-socket() sockfd is Ok...\n");
+
+	dest_addr.sin_family = AF_INET;
+
+	dest_addr.sin_port = htons(SERV_PORT);
+	dest_addr.sin_addr.s_addr = inet_addr(SERV_IP);
+
+	memset(&(dest_addr.sin_zero),0,8);
+
+	if(connect(sockfd, (struct sockaddr*)&dest_addr, sizeof(struct sockaddr)) == -1){
+		perror("Client-connect() error lol");
+		exit(1);
+	}
+	else printf("Client-connect() is Ok...\n\n");
+
+
+
+	
+    if (Receive_Data(sockfd, msg1, sizeof(INIT_MSG)) == -1)
+    {
+        perror("Receive initial message");
+        close(sockfd);
+        return 1;
+    }
+    int request;
+    printf("%s", msg1);
+    scanf("%d", &request);
+    if (Send_Option(sockfd, request) != 0)
+    {
+        printf("Send login request fail\n");
+        close(sockfd);
+        return 1;
+    }
+
+    if (request == LOG_IN)
+    {
+       do
+        {
+            memset(msg2, 0, sizeof(msg2));
+
+            printf("ID : ");
+            scanf("%19s", id);
+
+            printf("PW : ");
+            scanf("%19s", pw);
+
+            if (Send_Data(sockfd, id, sizeof(id)) == -1 ||
+                Send_Data(sockfd, pw, sizeof(pw)) == -1)
+            {
+                printf("Send login information fail\n");
+                close(sockfd);
+                return 1;
+            }
+
+            Loading("Log in to server...", 2);
+
+            if (Receive_Data(sockfd, msg2, sizeof(msg2)) == -1)
+            {
+                printf("Receive login result fail\n");
+                close(sockfd);
+                return 1;
+            }
+
+            printf("%s\n", msg2);
+
+            if (strcmp(msg2, FAIL_MSG) == 0)
+            {
+                printf("Please Type again\n");
+                continue;
+            }
+            break;
+        } while (1);
+
+        Loading("connect to server...",4);
+    }
+    else if (request == CREATE_ACCOUNT)
+    {
+        printf("\n========== Create Account ==========\n");
+
+        printf("ID : ");
+        if (scanf("%19s", id) != 1)
+        {
+            close(sockfd);
+            return 1;
+        }
+        
+        while (getchar() != '\n');
+
+        printf("PW : ");
+        if (Get_Password(pw, sizeof(pw)) != 0)
+        {
+            printf("Password input fail\n");
+            close(sockfd);
+            return 1;
+        }
+
+        if (Send_Data(sockfd, id, sizeof(id)) == -1 || Send_Data(sockfd, pw, sizeof(pw)) == -1)
+        {
+            printf("Send account information fail\n");
+            close(sockfd);
+            return 1;
+        }
+
+        memset(msg2, 0, sizeof(msg2));
+
+        if (Receive_Data(sockfd, msg2, sizeof(msg2)) == -1)
+        {
+            printf("Receive account result fail\n");
+            close(sockfd);
+            return 1;
+        }
+
+        printf("\n%s\n", msg2);
+
+        close(sockfd);
+        return 0;
+    }
+    else
+    {
+        printf("Invalid option\n");
+        close(sockfd);
+        return 1;
+    }
+
+    int select = 0;
+    char menu_msg[sizeof(MENU_MSG)];
+    do
+    {   
+        if (Receive_Data(sockfd, menu_msg, sizeof(MENU_MSG) - 1) == -1)
+        {
+            printf("Receive menu fail\n");
+            break;
+        }
+        menu_msg[sizeof(MENU_MSG) - 1] = '\0';
+        printf("%s", menu_msg);
+        scanf("%d", &select);
+
+        Loading("Sending to Server....", 3);
+
+        if(Send_Option(sockfd, select) != 0)
+        {
+            printf("Sending option fail, try again\n");
+            continue;
+        }
+
+        if(select == SEND_FILE_LIST)
+        {
+            if(Renewal_List_File() != 0)
+            {
+                printf("\nMaking file list fail\n");
+            }
+            else
+            {
+                Loading("Making file list...", 3);
+                printf("\nMaking file list Success\n\n");
+
+                Loading("Sending file list...", 2);
+                if(Send_List_File(sockfd) != 0)
+                {
+                    printf("\nSending file list Fail\n");
+                }
+                else
+                {
+                    printf("\nSending file list Success\n");
+                    
+                }
+            }
+            Loading("Return to option...", 3);
+        }
+        else if(select == RECEIVE_FULL_LIST)
+        {
+            return 0;
+        }
+        else if(select == LOG_OUT)
+        {   
+            close(sockfd);
+            return 0;
+        }
+    }while(1);
+
+	return 0;
+}
