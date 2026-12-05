@@ -18,9 +18,9 @@ int Send_Data(int socket, const void *data, int len)  //인자 자료형을 void
     return 0;
 }
 
-int Send_List_File(int socket)
+int Send_List_File(int socket, const char *filepath)
 {
-    FILE *fp = fopen("./file_list.txt", "rb");
+    FILE *fp = fopen(filepath, "rb");
 
     if(fp == NULL)
     {
@@ -28,11 +28,11 @@ int Send_List_File(int socket)
         return 1;
     }
 
-    fseek(fp, 0, SEEK_END);     //파일 포인터의 위치를 파일의 맨끝으로 이동.
-    long filesize = ftell(fp);  //파일 포인터가 파일의 처음에서 떨어진 바이트를 반환.
-    rewind(fp);                 //파일 포인터의 위치를 다시 맨처음으로 이동
+    fseek(fp, 0, SEEK_END);
+    long filesize = ftell(fp);
+    rewind(fp);
 
-    if(filesize < 0 || filesize > UINT32_MAX)   //uint32_t의 최댓값 이상일 시 용량 오류
+    if(filesize < 0 || filesize > UINT32_MAX)
     {
         fclose(fp);
         return 1;
@@ -40,24 +40,24 @@ int Send_List_File(int socket)
 
     uint32_t size = htonl((uint32_t)filesize);
 
-    if(Send_Data(socket, &size, sizeof(size)) == -1)     //파일 사이즈를 먼저 전송
+    if(Send_Data(socket, &size, sizeof(size)) == -1)
     {
         fclose(fp);
         return 1;
     }
 
-    // 2. 파일 내용 전송
     char buf[256];
-    size_t n;   // fread의 반환형은 size_t
+    size_t n;
 
     while((n = fread(buf, 1, sizeof(buf), fp)) > 0)
     {
-        if(Send_Data(socket, buf, n) == -1)
+        if(Send_Data(socket, buf, (int)n) == -1)
         {
             fclose(fp);
             return 1;
         }
     }
+
     if(ferror(fp))
     {
         fclose(fp);
@@ -86,22 +86,49 @@ int Receive_Data(int socket, void *data, int len)
     return 0;
 }
 
-int Receive_List_File(int socket, const char *client_id)
+int Write_List_File(const char *filepath, const char *data, uint32_t size)
+{
+    FILE *fp = fopen(filepath, "wb");
+
+    if (fp == NULL)
+    {
+        perror("Open list file");
+        return 1;
+    }
+
+    if (fwrite(data, 1, size, fp) != size)
+    {
+        perror("Write list file");
+        fclose(fp);
+        return 1;
+    }
+
+    fclose(fp);
+    return 0;
+}
+
+int Receive_List_File(int socket, const char *filepath)
 {
     uint32_t size;
     char *list;
 
-    if (Receive_Data(socket, &size, sizeof(size)) == -1)
+    if(Receive_Data(socket, &size, sizeof(size)) == -1)
         return 1;
 
     size = ntohl(size);
 
+    if(size > 1024 * 1024)
+    {
+        printf("File size exceeds limit\n");
+        return 1;
+    }
+
     list = malloc((size_t)size + 1);
 
-    if (list == NULL)
+    if(list == NULL)
         return 1;
 
-    if (Receive_Data(socket, list, (int)size) == -1)
+    if(size > 0 && Receive_Data(socket, list, (int)size) == -1)
     {
         free(list);
         return 1;
@@ -109,5 +136,12 @@ int Receive_List_File(int socket, const char *client_id)
 
     list[size] = '\0';
 
+    if(Write_List_File(filepath, list, size) != 0)
+    {
+        free(list);
+        return 1;
+    }
+
+    free(list);
     return 0;
 }

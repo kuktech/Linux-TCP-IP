@@ -1,5 +1,4 @@
 #include "server.h"
-int Receive_Data(int socket, void *data, int len);
 
 int Receive_Option(int socket)
 {
@@ -12,57 +11,29 @@ int Receive_Option(int socket)
     return (int)ntohl(option);
 }
 
-
-
-int Write_List_File(const char *client_id, const char *data, uint32_t size)
-{
-    char filename[128];
-
-    // 클라이언트 전용 디렉터리 생성
-    if (mkdir("./client_files", 0755) == -1 && errno != EEXIST)
-    {
-        perror("Create client_files directory");
-        return 1;
-    }
-
-    // 파일 경로 생성
-    if (snprintf(filename, sizeof(filename), "./client_files/%s.txt", client_id) >= sizeof(filename))
-    {
-        return 1;
-    }
-
-    FILE *fp = fopen(filename, "wb");
-
-    if (fp == NULL)
-    {
-        perror("Open client list file");
-        return 1;
-    }
-
-    // 수신한 데이터 저장
-    if (fwrite(data, 1, size, fp) != size)
-    {
-        perror("Write client list file");
-        fclose(fp);
-        return 1;
-    }
-
-    fclose(fp);
-
-    return 0;
-}
-
 int Private_Files_Init(void)
 {
     const char *dir = "./private";
-    const char *files[] = {
-        "./private/accounts.db",
-        "./private/clients.db"
-    };
+    const char *files[] = {"./private/accounts.db", "./private/clients.db"};
 
     struct stat st;
     FILE *fp;
+    
+    /* client_files 디렉터리 생성 */
+    if (mkdir(CLIENT_LIST_DIR, 0755) == -1)
+    {
+        if (errno != EEXIST)
+        {
+            perror("Create client_files directory");
+            return 1;
+        }
 
+        if (stat(CLIENT_LIST_DIR, &st) == -1 || !S_ISDIR(st.st_mode))
+        {
+            printf("client_files is not a directory\n");
+            return 1;
+        }
+    }
     /* 1. private 디렉터리 생성 */
     if (mkdir(dir, 0700) == -1)
     {
@@ -113,14 +84,17 @@ int Private_Files_Init(void)
     return 0;
 }
 
+
 int Write_Full_Lists(void)
 {
     char id[20];
     char ip[INET_ADDRSTRLEN];
-    unsigned int port;
 
     char path[128];
     char line[1024];
+    char filename[512];
+
+    int number = 1;
 
     FILE *db = fopen("./private/clients.db", "r");
     if (db == NULL)
@@ -130,32 +104,21 @@ int Write_Full_Lists(void)
     }
 
     FILE *server_list = fopen("./private/full_list.txt", "w");
-    FILE *client_list = fopen("./private/client_full_list.txt", "w");
-
-    if (server_list == NULL || client_list == NULL)
+    if (server_list == NULL)
     {
         perror("Create full list");
-        if (server_list != NULL) fclose(server_list);
-        if (client_list != NULL) fclose(client_list);
         fclose(db);
         return 1;
     }
 
-    while (fscanf(db, "%19s %15s %u", id, ip, &port) == 3)
+    while (fscanf(db, "%19s %15s", id, ip) == 2)
     {
-        /* 서버 내부용: ID + IP + PORT */
-        fprintf(server_list, "%s %s %u\n", id, ip, port);
-
-        /* 클라이언트 전송용: ID만 */
-        fprintf(client_list, "%s\n", id);
-
-        if (snprintf(path, sizeof(path),"./client_files/%s.txt", id) >= sizeof(path))
+        if (snprintf(path, sizeof(path), "./client_files/%s.txt", id) >= sizeof(path))
         {
             continue;
         }
 
         FILE *fp = fopen(path, "r");
-
         if (fp == NULL)
         {
             continue;
@@ -163,25 +126,23 @@ int Write_Full_Lists(void)
 
         while (fgets(line, sizeof(line), fp) != NULL)
         {
-            fputs(line, server_list);
-            fputs(line, client_list);
+            int original_num;
+            char filename[512];
+
+            if (sscanf(line, "%d. %511s", &original_num, filename) != 2)
+                continue;
+                fprintf(server_list, "%-2d %-15s %-10s %s\n", number++, filename, id, ip);
         }
-
         fclose(fp);
-
-        fprintf(server_list, "\n");
-        fprintf(client_list, "\n");
     }
 
     fclose(db);
     fclose(server_list);
-    fclose(client_list);
 
     printf("Full file lists generated successfully\n");
 
     return 0;
 }
-
 
 int Create_Account(int client_fd)
 {
@@ -277,7 +238,7 @@ int Check_Account(const char *id, const char *pw)
     return 0;
 }
 
-int Update_Client_Info(const char *id, const char *ip, unsigned int port)
+int Update_Client_Info(const char *id, const char *ip)
 {
     char temp_file[] = "./private/clients.tmp";
     char saved_id[20];
@@ -313,18 +274,18 @@ int Update_Client_Info(const char *id, const char *ip, unsigned int port)
 
     if (src != NULL)
     {
-        while (fscanf(src, "%19s %15s %u",
-                      saved_id, saved_ip, &saved_port) == 3)
+        while (fscanf(src, "%19s %15s",
+                      saved_id, saved_ip) == 2)
         {
             if (strcmp(id, saved_id) == 0)
             {
-                fprintf(dst, "%s %s %u\n", id, ip, port);
+                fprintf(dst, "%s %s\n", id, ip);
                 updated = 1;
             }
             else
             {
-                fprintf(dst, "%s %s %u\n",
-                        saved_id, saved_ip, saved_port);
+                fprintf(dst, "%s %s\n",
+                        saved_id, saved_ip);
             }
         }
         fclose(src);
@@ -332,7 +293,7 @@ int Update_Client_Info(const char *id, const char *ip, unsigned int port)
 
     if (!updated)
     {
-        fprintf(dst, "%s %s %u\n", id, ip, port);
+        fprintf(dst, "%s %s\n", id, ip);
     }
 
     fclose(dst);
@@ -351,8 +312,8 @@ int Update_Client_Info(const char *id, const char *ip, unsigned int port)
     flock(fileno(lock_fp), LOCK_UN);
     fclose(lock_fp);
 
-    printf("Client information updated: %s %s %u\n",
-           id, ip, port);
+    printf("Client information updated: %s %s\n",
+           id, ip);
 
     return 0;
 }

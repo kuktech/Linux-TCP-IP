@@ -39,14 +39,14 @@ int main()
 	my_addr.sin_addr.s_addr = INADDR_ANY;
 	memset(&(my_addr.sin_zero), 0, 8);
 	
-	if(setsockopt(sockfd, SOL_SOCKET, SO_REUSEADDR, (char*)&val, sizeof(val))<0
-	){
+	if(setsockopt(sockfd, SOL_SOCKET, SO_REUSEADDR, (char*)&val, sizeof(val))<0)
+	{
 		perror("setsockopt");
 		close(sockfd);
 		return -1;
 	}
-	if(bind(sockfd, (struct sockaddr *)&my_addr, sizeof(struct sockaddr)) == -
-	1){
+	if(bind(sockfd, (struct sockaddr *)&my_addr, sizeof(struct sockaddr)) == -1)
+	{
 		perror("Server-bind() error lol!");
 	}
 	else printf("Server-bind() is Ok..\n");
@@ -108,15 +108,13 @@ int main()
 					{
 						char client_ip[INET_ADDRSTRLEN];
 
-						if (inet_ntop(AF_INET, &their_addr.sin_addr,
-									client_ip, sizeof(client_ip)) == NULL)
+						if (inet_ntop(AF_INET, &their_addr.sin_addr, client_ip, sizeof(client_ip)) == NULL)
 						{
 							perror("Get client IP");
 							break;
 						}
 
-						if (Update_Client_Info(id, client_ip,
-											ntohs(their_addr.sin_port)) != 0)
+						if (Update_Client_Info(id, client_ip) != 0)
 						{
 							printf("Update client information failed\n");
 						}
@@ -144,12 +142,21 @@ int main()
 							{
 								case SEND_FILE_LIST:
 									printf("Receive File List Request\n");
-									Receive_List_File(new_fd, id);
+									char filepath[128];
+									snprintf(filepath, sizeof(filepath),
+											"%s/%s.txt", CLIENT_LIST_DIR, id);
+									if (Receive_List_File(new_fd, filepath) != 0)
+									{
+										printf("Receive file list failed: %s\n", id);
+									}
 									break;
 
 								case RECEIVE_FULL_LIST:
 									printf("Send Full File List Request\n");
-									Write_Full_Lists();
+									if (Write_Full_Lists() != 0)
+										break;
+									if (Send_List_File(new_fd, SERVER_FULL_LIST) != 0)
+										printf("Send full file list failed\n");
 									break;
 
 								case LOG_OUT:

@@ -1,6 +1,6 @@
 #include "client.h"
 
-#define SERV_IP "172.28.177.15"
+#define SERV_IP "172.28.31.137"
 #define SERV_PORT 4465
 #define P2P_port 4466
 
@@ -179,7 +179,7 @@ int main()
                 printf("\nMaking file list Success\n\n");
 
                 Loading("Sending file list...", 2);
-                if(Send_List_File(sockfd) != 0)
+                if(Send_List_File(sockfd, CLIENT_LIST) != 0)
                 {
                     printf("\nSending file list Fail\n");
                 }
@@ -193,7 +193,15 @@ int main()
         }
         else if(select == RECEIVE_FULL_LIST)
         {
-            return 0;
+            if(Receive_List_File(sockfd, CLIENT_FULL_LIST) != 0)
+            {
+                printf("\nReceive full list fail, please retry\n");
+            }
+            else
+            {
+                 printf("\nReceive full list Success\n");
+            }
+            Loading("Return to option...", 3);
         }
         else if(select == LOG_OUT)
         {   

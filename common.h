@@ -34,15 +34,15 @@
                  "3. Log out\n" \
                  "Select : "
 
-
-#define USER1_ID "David"
-#define USER1_PW "1234"
-#define USER2_ID "Lucy"
-#define USER2_PW "5678"
+#define CLIENT_LIST      "./file_list.txt"
+#define CLIENT_LIST_DIR  "./client_files"
+#define SERVER_FULL_LIST "./private/full_list.txt"
+#define CLIENT_FULL_LIST "./full_list.txt"
 
 
 int Send_Data(int socket, const void *data, int len); 
-int Send_List_File(int socket);
+int Send_List_File(int socket, const char *filepath);
 
 int Receive_Data(int socket, void *data, int len);
-int Receive_List_File(int socket, const char *client_id);
+int Write_List_File(const char *filepath, const char *data, uint32_t size);
+int Receive_List_File(int socket, const char *filepath);
