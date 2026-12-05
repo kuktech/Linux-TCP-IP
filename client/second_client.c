@@ -8,7 +8,6 @@ int main()
 {
 	int sockfd;
 	struct sockaddr_in dest_addr;
-	int rcv_byte1, rcv_byte2;
 	char msg1[512];
 	char msg2[50] = {0};
 
@@ -171,10 +170,20 @@ int main()
         {
             if(Renewal_List_File() != 0)
             {
+                if (Send_Option(sockfd, 0) != 0)
+                {
+                    printf("Send cancel option failed\n");
+                    break;
+                }
                 printf("\nMaking file list fail\n");
             }
             else
             {
+                if (Send_Option(sockfd, 1) != 0)
+                {
+                    printf("Send file list option failed\n");
+                    break;
+                }
                 Loading("Making file list...", 3);
                 printf("\nMaking file list Success\n\n");
 

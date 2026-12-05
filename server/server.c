@@ -92,7 +92,6 @@ int Write_Full_Lists(void)
 
     char path[128];
     char line[1024];
-    char filename[512];
 
     int number = 1;
 
@@ -113,7 +112,8 @@ int Write_Full_Lists(void)
 
     while (fscanf(db, "%19s %15s", id, ip) == 2)
     {
-        if (snprintf(path, sizeof(path), "./client_files/%s.txt", id) >= sizeof(path))
+        int path_len = snprintf(path, sizeof(path), "./client_files/%s.txt", id);
+        if (path_len < 0 || (size_t)path_len >= sizeof(path))
         {
             continue;
         }
@@ -130,8 +130,10 @@ int Write_Full_Lists(void)
             char filename[512];
 
             if (sscanf(line, "%d. %511s", &original_num, filename) != 2)
+            {
                 continue;
-                fprintf(server_list, "%-2d %-15s %-10s %s\n", number++, filename, id, ip);
+            }
+            fprintf(server_list, "%-2d %-15s %-10s %s\n", number++, filename, id, ip);
         }
         fclose(fp);
     }
@@ -243,7 +245,6 @@ int Update_Client_Info(const char *id, const char *ip)
     char temp_file[] = "./private/clients.tmp";
     char saved_id[20];
     char saved_ip[INET_ADDRSTRLEN];
-    unsigned int saved_port;
     int updated = 0;
 
     FILE *lock_fp = fopen("./private/clients.lock", "a");

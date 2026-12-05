@@ -36,8 +36,7 @@ int Make_Share_Files(void)
     {
         while ((entry = readdir(dir)) != NULL)
         {
-            if (strcmp(entry->d_name, ".") != 0 &&
-                strcmp(entry->d_name, "..") != 0)
+            if (strcmp(entry->d_name, ".") != 0 && strcmp(entry->d_name, "..") != 0)
             {
                 file_exists = 1;
                 break;
@@ -64,7 +63,7 @@ int Make_Share_Files(void)
     while (getchar() != '\n');
 
     if (choice == 2)
-    {
+    {   
         printf("Cancel file list transmission.\n");
         return 1;
     }

@@ -11,7 +11,6 @@ int main()
 	struct sockaddr_in their_addr;
 	unsigned int sin_size;
 	
-	int rcv_byte1, rcv_byte2;
 	char id[20];
 	char pw[20];
 	char succ_msg[50] = {0};
@@ -141,14 +140,28 @@ int main()
 							switch(option)
 							{
 								case SEND_FILE_LIST:
-									printf("Receive File List Request\n");
-									char filepath[128];
-									snprintf(filepath, sizeof(filepath),
-											"%s/%s.txt", CLIENT_LIST_DIR, id);
-									if (Receive_List_File(new_fd, filepath) != 0)
+									int receive_option = Receive_Option(new_fd);
+									if(receive_option == 1)
 									{
-										printf("Receive file list failed: %s\n", id);
+										printf("Receive File List Request\n");
+										char filepath[128];
+										snprintf(filepath, sizeof(filepath),
+												"%s/%s.txt", CLIENT_LIST_DIR, id);
+										if (Receive_List_File(new_fd, filepath) != 0)
+										{
+											printf("Receive file list failed: %s\n", id);
+										}
+										break;
 									}
+									else if (receive_option == 0)
+									{
+										printf("Client canceled file list transmission\n");
+									}
+									else
+									{
+										printf("Invalid receive option: %d\n", receive_option);
+									}
+
 									break;
 
 								case RECEIVE_FULL_LIST:
