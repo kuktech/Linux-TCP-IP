@@ -22,8 +22,128 @@ void Loading(const char *text, int sleep_count)
     fflush(stdout);
 }
 
-int Renewal_List_File()
+int Make_Share_Files(void)
 {
+    DIR *dir;
+    struct dirent *entry;
+    int file_exists = 0;
+    int choice;
+
+    /* 공유 폴더 확인 */
+    dir = opendir("./share");
+
+    if (dir != NULL)
+    {
+        while ((entry = readdir(dir)) != NULL)
+        {
+            if (strcmp(entry->d_name, ".") != 0 &&
+                strcmp(entry->d_name, "..") != 0)
+            {
+                file_exists = 1;
+                break;
+            }
+        }
+
+        closedir(dir);
+
+        /* 공유 폴더에 파일이 존재하면 생성 과정 생략 */
+        if (file_exists)
+            return 0;
+    }
+
+    printf("Don't have share folder and file, Do you want to make them?\n");
+    printf("1. yes   2. no\n");
+    printf("Select : ");
+
+    if (scanf("%d", &choice) != 1)
+    {
+        while (getchar() != '\n');
+        return 1;
+    }
+
+    while (getchar() != '\n');
+
+    if (choice == 2)
+    {
+        printf("Cancel file list transmission.\n");
+        return 1;
+    }
+
+    if (choice != 1)
+    {
+        printf("Invalid option.\n");
+        return 1;
+    }
+
+    /* 공유 폴더 생성 */
+    if (mkdir("./share", 0755) == -1 && errno != EEXIST)
+    {
+        perror("Share folder creation failed");
+        return 1;
+    }
+
+    printf("Stop : please type exit\n");
+
+    while (1)
+    {
+        char filename[256];
+        char filepath[300];
+
+        printf("file_name : ");
+
+        if (fgets(filename, sizeof(filename), stdin) == NULL)
+            return 1;
+
+        filename[strcspn(filename, "\n")] = '\0';
+
+        /* exit 입력 시 파일 생성 종료 */
+        if (strcmp(filename, "exit") == 0)
+            break;
+
+        /* 빈 문자열 검사 */
+        if (filename[0] == '\0')
+        {
+            printf("File name cannot be empty.\n");
+            continue;
+        }
+
+        /* 경로 조작 및 공백 포함 파일명 방지 */
+        if (strchr(filename, '/') != NULL ||
+            strchr(filename, '\\') != NULL ||
+            strcmp(filename, ".") == 0 ||
+            strcmp(filename, "..") == 0 ||
+            strpbrk(filename, " \t") != NULL)
+        {
+            printf("Invalid file name.\n");
+            continue;
+        }
+
+        snprintf(filepath, sizeof(filepath), "./share/%s", filename);
+
+        /* 기존 파일 덮어쓰기 방지 */
+        FILE *fp = fopen(filepath, "wx");
+
+        if (fp == NULL)
+        {
+            perror("File creation failed");
+            continue;
+        }
+
+        fclose(fp);
+
+        printf("File created: %s\n", filename);
+    }
+
+    return 0;
+}
+
+int Renewal_List_File()
+{   
+    if (Make_Share_Files() != 0)
+    {
+        return 1;
+    }
+
 	uint8_t i = 1;
 
     DIR *share = opendir("./share");
@@ -57,8 +177,6 @@ int Renewal_List_File()
 
     return 0;
 }
-
-
 
 int Get_Password(char *pw, size_t size)
 {
