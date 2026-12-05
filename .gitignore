@@ -14,3 +14,10 @@ cmake-build-*/
 # Temporary files
 *.tmp
 *~
+
+# Excluded directories
+/client/share/
+/server/client_files/
+/server/private/
+/client/file_list.txt
+/client/full_list.txt
