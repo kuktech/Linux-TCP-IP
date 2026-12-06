@@ -204,47 +204,91 @@ int main()
                     }
                     Loading("Return to option...", 3);
                 }
+                
                 else if(select == DOWNLOAD_FILE)
                 {
+                    uint32_t network_size;
+                    uint32_t list_size;
+                    char *list_data = NULL;
+
                     char filename[512];
                     char peer_ip[INET_ADDRSTRLEN];
                     int peer_port;
 
-                    if(Receive_List_File(sockfd, CLIENT_FULL_LIST) != 0)
+                    /* 1. 서버가 전송한 리스트 크기 수신 */
+                    if (Receive_Data(sockfd, &network_size, sizeof(network_size)) == -1)
                     {
-                        printf("\nReceive full list fail, please retry\n");
+                        printf("Receive list size failed\n");
                     }
                     else
                     {
-                        printf("\nReceive full list Success\n");
+                        list_size = ntohl(network_size);
 
-                        Print_Full_List();
-
-                        if (Select_P2P_File(filename, peer_ip, &peer_port) == 0)
+                        /* 서버 공유메모리 크기와 동일한 12MB 제한 */
+                        if (list_size > 12U * 1024U * 1024U)
                         {
-                            int p2p_sock = Connect_P2P(peer_ip, peer_port);
+                            printf("Full list size exceeds limit\n");
+                        }
+                        else
+                        {
+                            /* 2. 수신 데이터를 저장할 메모리 할당 */
+                            list_data = malloc((size_t)list_size + 1);
 
-                            if (p2p_sock != -1)
+                            if (list_data == NULL)
                             {
-                                printf("Connected to file provider\n");
-
-                                if (P2P_Download_File(p2p_sock, filename) == 0)
+                                perror("Allocate full list");
+                            }
+                            else
+                            {
+                                /* 3. 리스트 데이터 직접 수신 */
+                                if (Receive_Data(sockfd, list_data, (int)list_size) == -1)
                                 {
-                                    Loading("Downloading...", 2);
-                                    printf("Download success!\n");
+                                    printf("Receive full list failed\n");
                                 }
                                 else
                                 {
-                                    printf("Download failed!\n");
+                                    list_data[list_size] = '\0';
+
+                                    printf("\nReceive full list Success\n");
+
+                                    /* 4. 메모리 버퍼 출력 */
+                                    Print_Full_List(list_data);
+
+                                    /* 5. 메모리 버퍼에서 파일 선택 */
+                                    if (Select_P2P_File(list_data,
+                                                        filename,
+                                                        peer_ip,
+                                                        &peer_port) == 0)
+                                    {
+                                        int p2p_sock = Connect_P2P(peer_ip, peer_port);
+
+                                        if (p2p_sock != -1)
+                                        {
+                                            printf("Connected to file provider\n");
+
+                                            if (P2P_Download_File(p2p_sock, filename) == 0)
+                                            {
+                                                Loading("Downloading...", 2);
+                                                printf("Download success!\n");
+                                            }
+                                            else
+                                            {
+                                                printf("Download failed!\n");
+                                            }
+
+                                            close(p2p_sock);
+                                        }
+                                    }
                                 }
 
-                                close(p2p_sock);
+                                free(list_data);
                             }
                         }
                     }
 
                     Loading("Return to option...", 3);
                 }
+
                 else if(select == LOG_OUT)
                 {   
                     Stop_P2P_Child(p2p_pid);

@@ -38,8 +38,6 @@
 
 #define CLIENT_LIST      "./file_list.txt"
 #define CLIENT_LIST_DIR  "./client_files"
-#define CLIENT_FULL_LIST "./full_list.txt"
-
 
 int Send_Data(int socket, const void *data, int len); 
 int Send_List_File(int socket, const char *filepath);

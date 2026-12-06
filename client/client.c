@@ -388,39 +388,35 @@ int P2P_Server(int port)
     return 1;
 }
 
-void Print_Full_List(void)
-{
-    FILE *fp = fopen(CLIENT_FULL_LIST, "r");
-    char line[1024];
 
-    if (fp == NULL)
-    {
-        perror("Open full_list.txt");
+void Print_Full_List(const char *list_data)
+{
+    if (list_data == NULL)
         return;
-    }
 
     printf("\n========== Available Files ==========\n");
-
-    while (fgets(line, sizeof(line), fp) != NULL)
-    {
-        printf("%s", line);
-    }
-
+    printf("%s", list_data);
     printf("=====================================\n");
-
-    fclose(fp);
 }
 
-int Select_P2P_File(char *filename, char *ip, int *port)
+int Select_P2P_File(const char *list_data,
+                    char *filename,
+                    char *ip,
+                    int *port)
 {
-    FILE *fp;
-    char line[1024];
+    char *list_copy;
+    char *save_ptr = NULL;
+    char *line;
 
     int number;
     int selected;
     int found = 0;
 
     char owner[20];
+
+    if (list_data == NULL || filename == NULL ||
+        ip == NULL || port == NULL)
+        return 1;
 
     printf("\nSelect file number : ");
 
@@ -430,38 +426,41 @@ int Select_P2P_File(char *filename, char *ip, int *port)
         return 1;
     }
 
-    fp = fopen(CLIENT_FULL_LIST, "r");
+    list_copy = malloc(strlen(list_data) + 1);
 
-    if (fp == NULL)
-    {
-        perror("Open full_list.txt");
+    if (list_copy == NULL)
         return 1;
-    }
 
-    while (fgets(line, sizeof(line), fp) != NULL)
+    strcpy(list_copy, list_data);
+
+    line = strtok_r(list_copy, "\n", &save_ptr);
+
+    while (line != NULL)
     {
         if (sscanf(line, "%d %511s %19s %15s %d",
-                   &number, filename, owner, ip, port) != 5)
+                   &number, filename, owner, ip, port) == 5)
         {
-            continue;
+            if (number == selected)
+            {
+                found = 1;
+                break;
+            }
         }
 
-        if (number == selected)
-        {
-            found = 1;
-            break;
-        }
+        line = strtok_r(NULL, "\n", &save_ptr);
     }
 
-    fclose(fp);
+    free(list_copy);
 
     if (!found)
     {
         printf("Invalid file number\n");
         return 1;
     }
+
     return 0;
 }
+
 
 int Connect_P2P(const char *ip, int port)
 {
