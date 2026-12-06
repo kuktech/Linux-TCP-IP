@@ -109,13 +109,33 @@ int main()
 							break;
 						}
 
-						if (Update_Client_Info(id, client_ip) != 0)
+						int p2p_port = 0;
+						if (Register_Client_Info(id, client_ip, &p2p_port) != 0)
 						{
-							printf("Update client information failed\n");
+							printf("P2P port allocation failed: %s\n", id);
+
+							snprintf(fail_msg, sizeof(fail_msg),
+									"%s", FAIL_MSG);
+
+							if (Send_Data(new_fd, fail_msg, sizeof(fail_msg)) == -1)
+							{
+								printf("Send allocation failure message error\n");
+								break;
+							}
+
+							continue;
 						}
 
-						snprintf(succ_msg, sizeof(succ_msg),"Log-in success!! [%s] *^^*\n", id);
-						Send_Data(new_fd, succ_msg, sizeof(succ_msg));
+						snprintf(succ_msg, sizeof(succ_msg),
+								"Log-in success!! [%s] *^^*\n", id);
+
+						if (Send_Data(new_fd, succ_msg, sizeof(succ_msg)) == -1)
+						{
+							printf("Send login success message error\n");
+							break;
+						}
+
+						printf("P2P port allocated: %d\n", p2p_port);
 
 						int option;
 						while(1)

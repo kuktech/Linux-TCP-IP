@@ -375,10 +375,7 @@ int Register_Client_Info(const char *id, const char *ip, int *p2p_port)
             goto ERROR;
         }
 
-        if (fields == 3 &&
-            saved_port >= P2P_PORT_MIN &&
-            saved_port <= P2P_PORT_MAX &&
-            saved_port != SERV_PORT)
+        if (fields == 3 && saved_port >= P2P_PORT_MIN && saved_port <= P2P_PORT_MAX && saved_port != SERV_PORT)
         {
             port_used[saved_port - P2P_PORT_MIN] = 1;
         }
@@ -457,15 +454,14 @@ int Register_Client_Info(const char *id, const char *ip, int *p2p_port)
 
     *p2p_port = assigned_port;
 
-    printf("Client registered: %s %s P2P_PORT=%d\n",
-           id, ip, assigned_port);
+    printf("Client registered: %s %s P2P_PORT=%d\n", id, ip, assigned_port);
 
     flock(fileno(lock_fp), LOCK_UN);
     fclose(lock_fp);
 
     return 0;
 
-ERROR:
+    ERROR:
     if (src != NULL)
         fclose(src);
 
