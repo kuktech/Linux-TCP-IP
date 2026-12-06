@@ -220,3 +220,84 @@ int Get_Password(char *pw, size_t size)
 }
 
 
+int P2P_Server(int port)
+{
+    int server_sock;
+    int client_sock;
+
+    struct sockaddr_in server_addr;
+    struct sockaddr_in client_addr;
+    socklen_t client_len = sizeof(client_addr);
+
+    /* P2P 서버 소켓 생성 */
+    server_sock = socket(AF_INET, SOCK_STREAM, 0);
+
+    if (server_sock == -1)
+    {
+        perror("P2P socket");
+        return 1;
+    }
+
+    /* 포트 재사용 허용 */
+    int opt = 1;
+
+    if (setsockopt(server_sock, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt)) == -1)
+    {
+        perror("P2P setsockopt");
+        close(server_sock);
+        return 1;
+    }
+
+    memset(&server_addr, 0, sizeof(server_addr));
+
+    server_addr.sin_family = AF_INET;
+    server_addr.sin_addr.s_addr = htonl(INADDR_ANY);
+    server_addr.sin_port = htons(port);
+
+    /* bind */
+    if (bind(server_sock, (struct sockaddr *)&server_addr, sizeof(server_addr)) == -1)
+    {
+        perror("P2P bind");
+        close(server_sock);
+        return 1;
+    }
+
+    printf("[Child] P2P bind success (Port: %d)\n", port);
+
+    /* listen */
+    if (listen(server_sock, 5) == -1)
+    {
+        perror("P2P listen");
+        close(server_sock);
+        return 1;
+    }
+
+    printf("[Child] P2P server listening...\n");
+
+    /* 접속 대기 */
+    while (1)
+    {
+        client_sock = accept(server_sock,
+                             (struct sockaddr *)&client_addr,
+                             &client_len);
+
+        if (client_sock == -1)
+        {
+            if (errno == EINTR)
+                continue;
+
+            perror("P2P accept");
+            break;
+        }
+
+        printf("[Child] P2P client connected: %s\n",
+               inet_ntoa(client_addr.sin_addr));
+
+        /* 현재 단계에서는 접속 확인 후 종료 */
+        close(client_sock);
+    }
+
+    close(server_sock);
+    return 1;
+}
+

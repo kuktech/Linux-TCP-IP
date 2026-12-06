@@ -17,6 +17,8 @@ int main()
     int p2p_port = 0;
     uint32_t network_port;
 
+    pid_t p2p_pid = -1;
+
 	sockfd = socket(AF_INET, SOCK_STREAM, 0);
 
 	if(sockfd == -1)
@@ -107,6 +109,102 @@ int main()
         } while (1);
 
         Loading("connect to server...",4);
+
+        p2p_pid = fork();
+
+        if (p2p_pid == 0)
+        {
+            /* Child Process */
+
+            close(sockfd);
+
+            P2P_Server(p2p_port);
+
+            _exit(1);
+        }
+        else if (p2p_pid > 0)
+        {
+            int select = 0;
+            char menu_msg[sizeof(MENU_MSG)];
+            do
+            {   
+                if (Receive_Data(sockfd, menu_msg, sizeof(MENU_MSG) - 1) == -1)
+                {
+                    printf("Receive menu fail\n");
+                    break;
+                }
+                menu_msg[sizeof(MENU_MSG) - 1] = '\0';
+                printf("%s", menu_msg);
+                scanf("%d", &select);
+
+                Loading("Sending to Server....", 3);
+
+                if(Send_Option(sockfd, select) != 0)
+                {
+                    printf("Sending option fail, try again\n");
+                    continue;
+                }
+
+                if(select == SEND_FILE_LIST)
+                {
+                    if(Renewal_List_File() != 0)
+                    {
+                        if (Send_Option(sockfd, 0) != 0)
+                        {
+                            printf("Send cancel option failed\n");
+                            break;
+                        }
+                        printf("\nMaking file list fail\n");
+                    }
+                    else
+                    {
+                        if (Send_Option(sockfd, 1) != 0)
+                        {
+                            printf("Send file list option failed\n");
+                            break;
+                        }
+                        Loading("Making file list...", 3);
+                        printf("\nMaking file list Success\n\n");
+
+                        Loading("Sending file list...", 2);
+                        if(Send_List_File(sockfd, CLIENT_LIST) != 0)
+                        {
+                            printf("\nSending file list Fail\n");
+                        }
+                        else
+                        {
+                            printf("\nSending file list Success\n");
+                            
+                        }
+                    }
+                    Loading("Return to option...", 3);
+                }
+                else if(select == RECEIVE_FULL_LIST)
+                {
+                    if(Receive_List_File(sockfd, CLIENT_FULL_LIST) != 0)
+                    {
+                        printf("\nReceive full list fail, please retry\n");
+                    }
+                    else
+                    {
+                        printf("\nReceive full list Success\n");
+                    }
+                    Loading("Return to option...", 3);
+                }
+                else if(select == LOG_OUT)
+                {   
+                    close(sockfd);
+                    return 0;
+                }
+            }while(1);
+
+        }
+        else
+        {
+            perror("fork");
+            close(sockfd);
+            return 1;
+        }
     }
     else if (request == CREATE_ACCOUNT)
     {
@@ -157,79 +255,7 @@ int main()
         return 1;
     }
 
-    int select = 0;
-    char menu_msg[sizeof(MENU_MSG)];
-    do
-    {   
-        if (Receive_Data(sockfd, menu_msg, sizeof(MENU_MSG) - 1) == -1)
-        {
-            printf("Receive menu fail\n");
-            break;
-        }
-        menu_msg[sizeof(MENU_MSG) - 1] = '\0';
-        printf("%s", menu_msg);
-        scanf("%d", &select);
-
-        Loading("Sending to Server....", 3);
-
-        if(Send_Option(sockfd, select) != 0)
-        {
-            printf("Sending option fail, try again\n");
-            continue;
-        }
-
-        if(select == SEND_FILE_LIST)
-        {
-            if(Renewal_List_File() != 0)
-            {
-                if (Send_Option(sockfd, 0) != 0)
-                {
-                    printf("Send cancel option failed\n");
-                    break;
-                }
-                printf("\nMaking file list fail\n");
-            }
-            else
-            {
-                if (Send_Option(sockfd, 1) != 0)
-                {
-                    printf("Send file list option failed\n");
-                    break;
-                }
-                Loading("Making file list...", 3);
-                printf("\nMaking file list Success\n\n");
-
-                Loading("Sending file list...", 2);
-                if(Send_List_File(sockfd, CLIENT_LIST) != 0)
-                {
-                    printf("\nSending file list Fail\n");
-                }
-                else
-                {
-                    printf("\nSending file list Success\n");
-                    
-                }
-            }
-            Loading("Return to option...", 3);
-        }
-        else if(select == RECEIVE_FULL_LIST)
-        {
-            if(Receive_List_File(sockfd, CLIENT_FULL_LIST) != 0)
-            {
-                printf("\nReceive full list fail, please retry\n");
-            }
-            else
-            {
-                 printf("\nReceive full list Success\n");
-            }
-            Loading("Return to option...", 3);
-        }
-        else if(select == LOG_OUT)
-        {   
-            close(sockfd);
-            return 0;
-        }
-    }while(1);
+    
 
 	return 0;
 }

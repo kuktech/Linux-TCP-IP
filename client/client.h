@@ -8,5 +8,5 @@ int Renewal_List_File();
 
 int Get_Password(char *pw, size_t size);
 
-
+int P2P_Server(int port);
 
