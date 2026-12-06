@@ -23,10 +23,15 @@ int main()
 
 	if (Init_IPC() != 0)
 	{	
-    printf("IPC initialization failed\n");
-    return 1;
+		printf("IPC initialization failed\n");
+		return 1;
 	}
-	
+
+	if (Write_Full_Lists() != 0) {
+    	printf("FULL Lists initialization failed\n");
+		return 1;
+	}
+
     sockfd = socket(AF_INET, SOCK_STREAM, 0);
 	if(sockfd == -1)
 	{
