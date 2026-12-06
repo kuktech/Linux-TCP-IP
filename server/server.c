@@ -572,7 +572,7 @@ int Remove_Client_Info(const char *id)
     chmod(db_file, 0600);
 
     if (removed)
-        printf("Client removed: %s\n", id);
+        ;
     else
         printf("Client not found in DB: %s\n", id);
 

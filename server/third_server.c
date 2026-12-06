@@ -242,7 +242,7 @@ int main()
 			{
 				if (Remove_Client_Info(id) == 0)
 				{
-					printf("Client session removed: %s\n", id);
+					;
 				}
 				else
 				{
