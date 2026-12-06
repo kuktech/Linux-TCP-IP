@@ -475,3 +475,122 @@ int Register_Client_Info(const char *id, const char *ip, int *p2p_port)
 
     return 1;
 }
+
+
+int Remove_Client_Info(const char *id)
+{
+    FILE *lock_fp = NULL;
+    FILE *src = NULL;
+    FILE *dst = NULL;
+
+    char line[256];
+    char saved_id[20];
+
+    const char *db_file = "./private/clients.db";
+    const char *temp_file = "./private/clients.tmp";
+
+    int removed = 0;
+
+    if (id == NULL)
+        return 1;
+
+    lock_fp = fopen("./private/clients.lock", "a");
+    if (lock_fp == NULL)
+    {
+        perror("Open clients lock");
+        return 1;
+    }
+
+    if (flock(fileno(lock_fp), LOCK_EX) == -1)
+    {
+        perror("Lock clients.db");
+        fclose(lock_fp);
+        return 1;
+    }
+
+    src = fopen(db_file, "r");
+    if (src == NULL)
+    {
+        perror("Open clients.db");
+        goto ERROR;
+    }
+
+    dst = fopen(temp_file, "w");
+    if (dst == NULL)
+    {
+        perror("Open clients.tmp");
+        goto ERROR;
+    }
+
+    while (fgets(line, sizeof(line), src) != NULL)
+    {
+        if (sscanf(line, "%19s", saved_id) != 1)
+            continue;
+
+        if (strcmp(saved_id, id) == 0)
+        {
+            removed = 1;
+            continue;
+        }
+
+        if (fputs(line, dst) == EOF)
+        {
+            perror("Write clients.tmp");
+            goto ERROR;
+        }
+    }
+
+    if (ferror(src))
+    {
+        perror("Read clients.db");
+        goto ERROR;
+    }
+
+    if (fclose(src) != 0)
+    {
+        src = NULL;
+        perror("Close clients.db");
+        goto ERROR;
+    }
+    src = NULL;
+
+    if (fclose(dst) != 0)
+    {
+        dst = NULL;
+        perror("Close clients.tmp");
+        goto ERROR;
+    }
+    dst = NULL;
+
+    if (rename(temp_file, db_file) == -1)
+    {
+        perror("Replace clients.db");
+        goto ERROR;
+    }
+
+    chmod(db_file, 0600);
+
+    if (removed)
+        printf("Client removed: %s\n", id);
+    else
+        printf("Client not found in DB: %s\n", id);
+
+    flock(fileno(lock_fp), LOCK_UN);
+    fclose(lock_fp);
+
+    return 0;
+
+    ERROR:
+    if (src != NULL)
+        fclose(src);
+
+    if (dst != NULL)
+        fclose(dst);
+
+    remove(temp_file);
+
+    flock(fileno(lock_fp), LOCK_UN);
+    fclose(lock_fp);
+
+    return 1;
+}
