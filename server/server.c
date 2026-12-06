@@ -89,6 +89,7 @@ int Write_Full_Lists(void)
 {
     char id[20];
     char ip[INET_ADDRSTRLEN];
+    int port;
 
     char path[128];
     char line[1024];
@@ -110,7 +111,7 @@ int Write_Full_Lists(void)
         return 1;
     }
 
-    while (fscanf(db, "%19s %15s", id, ip) == 2)
+    while (fscanf(db, "%19s %15s %d", id, ip, &port) == 3)
     {
         int path_len = snprintf(path, sizeof(path), "./client_files/%s.txt", id);
         if (path_len < 0 || (size_t)path_len >= sizeof(path))
@@ -133,7 +134,7 @@ int Write_Full_Lists(void)
             {
                 continue;
             }
-            fprintf(server_list, "%-2d %-15s %-10s %s\n", number++, filename, id, ip);
+            fprintf(server_list, "%-2d %-15s %-10s %-15s %-5d\n", number++, filename, id, ip, port);
         }
         fclose(fp);
     }
