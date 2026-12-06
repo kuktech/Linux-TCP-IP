@@ -14,6 +14,9 @@ int main()
 	char id[20];
 	char pw[20];
 
+    int p2p_port = 0;
+    uint32_t network_port;
+
 	sockfd = socket(AF_INET, SOCK_STREAM, 0);
 
 	if(sockfd == -1)
@@ -91,6 +94,15 @@ int main()
                 printf("Please Type again\n");
                 continue;
             }
+            /* 서버에서 할당한 P2P 포트 수신 */
+            if (Receive_Data(sockfd, &network_port, sizeof(network_port)) == -1)
+            {
+                printf("Receive P2P port failed\n");
+                close(sockfd);
+                return 1;
+            }
+            p2p_port = (int)ntohl(network_port);
+            printf("Assigned P2P Port: %d\n", p2p_port);
             break;
         } while (1);
 

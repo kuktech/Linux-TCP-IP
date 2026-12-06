@@ -126,8 +126,7 @@ int main()
 							continue;
 						}
 
-						snprintf(succ_msg, sizeof(succ_msg),
-								"Log-in success!! [%s] *^^*\n", id);
+						snprintf(succ_msg, sizeof(succ_msg), "Log-in success!! [%s] *^^*\n", id);
 
 						if (Send_Data(new_fd, succ_msg, sizeof(succ_msg)) == -1)
 						{
@@ -135,7 +134,15 @@ int main()
 							break;
 						}
 
-						printf("P2P port allocated: %d\n", p2p_port);
+						uint32_t network_port = htonl((uint32_t)p2p_port);
+
+						if (Send_Data(new_fd, &network_port, sizeof(network_port)) == -1)
+						{
+							printf("Send P2P port failed\n");
+							break;
+						}
+
+						printf("P2P port sent to client: %d\n", p2p_port);
 
 						int option;
 						while(1)
