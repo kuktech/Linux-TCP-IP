@@ -14,7 +14,7 @@ int main()
 
 	int val = 1;
 	pid_t pid;
-	
+	int registered = 0;
 	if (Private_Files_Init() != 0)
     {
         printf("Private initialization failed\n");
@@ -88,6 +88,8 @@ int main()
 			{
 				do
             	{	
+					
+
 					if (Receive_Data(new_fd, id, sizeof(id)) == -1 || Receive_Data(new_fd, pw, sizeof(pw)) == -1)
 					{
 						printf("Receive login information fail\n");
@@ -114,18 +116,17 @@ int main()
 						{
 							printf("P2P port allocation failed: %s\n", id);
 
-							snprintf(fail_msg, sizeof(fail_msg),
-									"%s", FAIL_MSG);
+							snprintf(fail_msg, sizeof(fail_msg), "%s", FAIL_MSG);
 
 							if (Send_Data(new_fd, fail_msg, sizeof(fail_msg)) == -1)
 							{
 								printf("Send allocation failure message error\n");
 								break;
 							}
-
 							continue;
 						}
-
+						
+						registered = 1;
 						snprintf(succ_msg, sizeof(succ_msg), "Log-in success!! [%s] *^^*\n", id);
 
 						if (Send_Data(new_fd, succ_msg, sizeof(succ_msg)) == -1)
@@ -135,13 +136,11 @@ int main()
 						}
 
 						uint32_t network_port = htonl((uint32_t)p2p_port);
-
 						if (Send_Data(new_fd, &network_port, sizeof(network_port)) == -1)
 						{
 							printf("Send P2P port failed\n");
 							break;
 						}
-
 						printf("P2P port sent to client: %d\n", p2p_port);
 
 						int option;
@@ -196,15 +195,14 @@ int main()
 									break;
 
 								case LOG_OUT:
-									printf("Client %s Logout\n", id);
-									close(new_fd);
-									close(sockfd);
-									exit(0);
-
+									printf("Client logout: %s\n", id);
+    								break;
 								default:
 									printf("Invalid Option : %d\n", option);
 									break;
 							}
+							if (option == LOG_OUT)
+        						break;
 						}
 						break;
 					}
@@ -242,6 +240,19 @@ int main()
 				printf("Invalid initial request: %d\n", request);
 			}
 			
+			if (registered)
+			{
+				if (Remove_Client_Info(id) == 0)
+				{
+					printf("Client session removed: %s\n", id);
+				}
+				else
+				{
+					printf("Failed to remove client session: %s\n", id);
+				}
+
+				registered = 0;
+			}
 			close(new_fd);
 			close(sockfd);
 			exit(0);
