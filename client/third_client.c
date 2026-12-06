@@ -204,7 +204,15 @@ int main()
                             {
                                 printf("Connected to file provider\n");
 
-                                /* 다음 단계에서 파일 요청 및 수신 구현 */
+                                if (P2P_Download_File(p2p_sock, filename) == 0)
+                                {
+                                    Loading("Downloading...", 2);
+                                    printf("Download success!\n");
+                                }
+                                else
+                                {
+                                    printf("Download failed!\n");
+                                }
 
                                 close(p2p_sock);
                             }

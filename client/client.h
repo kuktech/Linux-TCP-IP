@@ -16,3 +16,5 @@ int P2P_Server(int port);
 void Print_Full_List(void);
 int Select_P2P_File(char *filename, char *ip, int *port);;
 int Connect_P2P(const char *ip, int port);
+
+int P2P_Download_File(int socket, const char *filename);

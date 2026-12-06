@@ -460,13 +460,6 @@ int Select_P2P_File(char *filename, char *ip, int *port)
         printf("Invalid file number\n");
         return 1;
     }
-
-    printf("\nSelected File Information\n");
-    printf("Filename : %s\n", filename);
-    printf("Owner    : %s\n", owner);
-    printf("IP       : %s\n", ip);
-    printf("Port     : %d\n", *port);
-
     return 0;
 }
 
@@ -504,8 +497,102 @@ int Connect_P2P(const char *ip, int port)
         return -1;
     }
 
-    printf("P2P connection success: %s:%d\n", ip, port);
-
     return p2p_sock;
 }
 
+int P2P_Download_File(int socket, const char *filename)
+{
+    uint32_t status;
+    uint32_t network_size;
+    uint32_t filesize;
+
+    char request[P2P_FILENAME_SIZE] = {0};
+    char buffer[4096];
+    char filepath[600];
+
+    uint32_t remaining;
+    uint32_t received;
+
+    FILE *fp;
+
+    /* 파일명 길이 검사 */
+    if (filename == NULL ||
+        strlen(filename) == 0 ||
+        strlen(filename) >= sizeof(request) ||
+        strchr(filename, '/') != NULL ||
+        strchr(filename, '\\') != NULL ||
+        strcmp(filename, ".") == 0 ||
+        strcmp(filename, "..") == 0)
+    {
+        return 1;
+    }
+
+    /* 파일명 고정 길이 전송 */
+    strncpy(request, filename, sizeof(request) - 1);
+
+    if (Send_Data(socket, request, sizeof(request)) == -1)
+        return 1;
+
+    /* 제공자의 응답 상태 수신 */
+    if (Receive_Data(socket, &status, sizeof(status)) == -1)
+        return 1;
+
+    status = ntohl(status);
+
+    if (status != 0)
+        return 1;
+
+    /* 파일 크기 수신 */
+    if (Receive_Data(socket, &network_size, sizeof(network_size)) == -1)
+        return 1;
+
+    filesize = ntohl(network_size);
+
+    if (filesize > P2P_MAX_FILE_SIZE)
+        return 1;
+
+    /* 다운로드 폴더 생성 */
+    if (mkdir("./downloads", 0755) == -1 && errno != EEXIST)
+        return 1;
+
+    snprintf(filepath, sizeof(filepath), "./downloads/%s", filename);
+
+    /* 파일 저장 */
+    fp = fopen(filepath, "wb");
+
+    if (fp == NULL)
+        return 1;
+
+    remaining = filesize;
+
+    while (remaining > 0)
+    {
+        received = (remaining > sizeof(buffer))
+                 ? sizeof(buffer)
+                 : remaining;
+
+        if (Receive_Data(socket, buffer, (int)received) == -1)
+        {
+            fclose(fp);
+            remove(filepath);
+            return 1;
+        }
+
+        if (fwrite(buffer, 1, received, fp) != received)
+        {
+            fclose(fp);
+            remove(filepath);
+            return 1;
+        }
+
+        remaining -= received;
+    }
+
+    if (fclose(fp) != 0)
+    {
+        remove(filepath);
+        return 1;
+    }
+
+    return 0;
+}
