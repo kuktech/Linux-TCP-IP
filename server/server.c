@@ -275,8 +275,7 @@ int Update_Client_Info(const char *id, const char *ip)
 
     if (src != NULL)
     {
-        while (fscanf(src, "%19s %15s",
-                      saved_id, saved_ip) == 2)
+        while (fscanf(src, "%19s %15s", saved_id, saved_ip) == 2)
         {
             if (strcmp(id, saved_id) == 0)
             {
@@ -313,8 +312,7 @@ int Update_Client_Info(const char *id, const char *ip)
     flock(fileno(lock_fp), LOCK_UN);
     fclose(lock_fp);
 
-    printf("Client information updated: %s %s\n",
-           id, ip);
+    printf("Client information updated: %s %s\n", id, ip);
 
     return 0;
 }

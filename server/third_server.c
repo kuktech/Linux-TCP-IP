@@ -1,9 +1,5 @@
 #include "server.h"
 
-#define SERV_IP "172.28.177.15"
-#define SERV_PORT 4465
-#define BACKLOG 10
-
 int main()
 {
 	int sockfd, new_fd;

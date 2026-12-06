@@ -2,7 +2,7 @@ CC = gcc
 CFLAGS = -Wall -Wextra -g
 
 TARGET = server
-SRCS = second_server.c server.c ../common.c
+SRCS = third_server.c server.c ../common.c
 OBJS = $(SRCS:.c=.o)
 
 all: $(TARGET)

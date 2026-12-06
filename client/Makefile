@@ -2,7 +2,7 @@ CC = gcc
 CFLAGS = -Wall -Wextra -g
 
 TARGET = client
-SRCS = second_client.c client.c ../common.c
+SRCS = third_client.c client.c ../common.c
 OBJS = $(SRCS:.c=.o)
 
 all: $(TARGET)

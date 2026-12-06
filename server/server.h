@@ -1,5 +1,12 @@
 #include "../common.h"
 
+#define SERV_IP "172.28.177.15"
+#define BACKLOG 10
+
+#define P2P_PORT_MIN 4460
+#define P2P_PORT_MAX 4469
+#define SERV_PORT    4465
+
 int Receive_Option(int socket);
 
 int Private_Files_Init();
