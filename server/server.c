@@ -1,5 +1,17 @@
 #include "server.h"
 
+int shm_id = -1;
+int sem_id = -1;
+Shared_List *shared_list = (void *)-1;
+
+/* System V Semaphore 초기화용 union */
+union semun
+{
+    int val;
+    struct semid_ds *buf;
+    unsigned short *array;
+};
+
 int Receive_Option(int socket)
 {
     uint32_t option;
@@ -594,4 +606,97 @@ int Remove_Client_Info(const char *id)
     fclose(lock_fp);
 
     return 1;
+}
+
+int Init_IPC(void)
+{
+    union semun sem_arg;
+
+    /* 1. 공유메모리 생성 */
+    shm_id = shmget(IPC_PRIVATE,
+                    sizeof(Shared_List),
+                    IPC_CREAT | 0600);
+
+    if (shm_id == -1)
+    {
+        perror("shmget");
+        return -1;
+    }
+
+    /* 2. 공유메모리 연결 */
+    shared_list = (Shared_List *)shmat(shm_id, NULL, 0);
+
+    if (shared_list == (void *)-1)
+    {
+        perror("shmat");
+        shmctl(shm_id, IPC_RMID, NULL);
+        shm_id = -1;
+        return -1;
+    }
+
+    /* 3. 공유메모리 초기화 */
+    shared_list->length = 0;
+    memset(shared_list->buffer, 0, sizeof(shared_list->buffer));
+
+    /* 4. 세마포어 생성 */
+    sem_id = semget(IPC_PRIVATE, 1, IPC_CREAT | 0600);
+
+    if (sem_id == -1)
+    {
+        perror("semget");
+        shmdt(shared_list);
+        shmctl(shm_id, IPC_RMID, NULL);
+
+        shared_list = (void *)-1;
+        shm_id = -1;
+
+        return -1;
+    }
+
+    /* 5. 세마포어 초기값 설정 */
+    sem_arg.val = 1;
+
+    if (semctl(sem_id, 0, SETVAL, sem_arg) == -1)
+    {
+        perror("semctl SETVAL");
+
+        semctl(sem_id, 0, IPC_RMID);
+        shmdt(shared_list);
+        shmctl(shm_id, IPC_RMID, NULL);
+
+        shared_list = (void *)-1;
+        shm_id = -1;
+        sem_id = -1;
+
+        return -1;
+    }
+
+    printf("Shared memory initialized: ID=%d\n", shm_id);
+    printf("Semaphore initialized: ID=%d\n", sem_id);
+
+    return 0;
+}
+
+/* IPC 자원 정리 */
+void Cleanup_IPC(void)
+{
+    if (shared_list != (void *)-1)
+    {
+        shmdt(shared_list);
+        shared_list = (void *)-1;
+    }
+
+    if (shm_id != -1)
+    {
+        shmctl(shm_id, IPC_RMID, NULL);
+        shm_id = -1;
+    }
+
+    if (sem_id != -1)
+    {
+        semctl(sem_id, 0, IPC_RMID);
+        sem_id = -1;
+    }
+
+    printf("IPC resources cleaned up\n");
 }

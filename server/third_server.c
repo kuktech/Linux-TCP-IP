@@ -21,6 +21,12 @@ int main()
         return 1;
     }
 
+	if (Init_IPC() != 0)
+	{	
+    printf("IPC initialization failed\n");
+    return 1;
+	}
+	
     sockfd = socket(AF_INET, SOCK_STREAM, 0);
 	if(sockfd == -1)
 	{
