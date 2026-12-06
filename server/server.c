@@ -102,61 +102,104 @@ int Write_Full_Lists(void)
     char id[20];
     char ip[INET_ADDRSTRLEN];
     int port;
-
     char path[128];
     char line[1024];
-
+    char *temporary = NULL;
+    size_t used = 0;
     int number = 1;
+    int result = 1;
+    FILE *db = NULL;
 
-    FILE *db = fopen("./private/clients.db", "r");
-    if (db == NULL)
+    if (shared_list == NULL || shared_list == (void *)-1)
     {
-        perror("Open clients.db");
+        fprintf(stderr, "Shared list is not initialized\n");
         return 1;
     }
 
-    FILE *server_list = fopen("./private/full_list.txt", "w");
-    if (server_list == NULL)
+    temporary = malloc(SHARED_LIST_SIZE);
+    if (temporary == NULL)
     {
-        perror("Create full list");
-        fclose(db);
+        perror("Allocate temporary full list");
         return 1;
+    }
+
+    db = fopen("./private/clients.db", "r");
+    if (db == NULL)
+    {
+        perror("Open clients.db");
+        goto cleanup;
     }
 
     while (fscanf(db, "%19s %15s %d", id, ip, &port) == 3)
     {
         int path_len = snprintf(path, sizeof(path), "./client_files/%s.txt", id);
         if (path_len < 0 || (size_t)path_len >= sizeof(path))
-        {
             continue;
-        }
 
         FILE *fp = fopen(path, "r");
         if (fp == NULL)
-        {
             continue;
-        }
 
         while (fgets(line, sizeof(line), fp) != NULL)
         {
             int original_num;
             char filename[512];
+            int written;
 
-            if (sscanf(line, "%d. %511s", &original_num, filename) != 2)
-            {
+            if (sscanf(line, "%d. %511s",
+                       &original_num, filename) != 2)
                 continue;
+
+            if (used >= SHARED_LIST_SIZE)
+            {
+                fprintf(stderr, "Shared list buffer is full\n");
+                fclose(fp);
+                goto cleanup;
             }
-            fprintf(server_list, "%-2d %-15s %-10s %-15s %-5d\n", number++, filename, id, ip, port);
+
+            written = snprintf(temporary + used,SHARED_LIST_SIZE - used,"%-2d %-15s %-10s %-15s %-5d\n",number, filename, id, ip, port);
+
+            if (written < 0 ||
+                (size_t)written >= SHARED_LIST_SIZE - used)
+            {
+                fprintf(stderr, "Shared list buffer is full\n");
+                fclose(fp);
+                goto cleanup;
+            }
+
+            used += (size_t)written;
+            number++;
         }
+
+        if (ferror(fp))
+        {
+            perror("Read client file list");
+            fclose(fp);
+            goto cleanup;
+        }
+
         fclose(fp);
     }
 
-    fclose(db);
-    fclose(server_list);
+    if (ferror(db))
+    {
+        perror("Read clients.db");
+        goto cleanup;
+    }
 
-    printf("Full file lists generated successfully\n");
+    temporary[used] = '\0';
+    memcpy(shared_list->buffer, temporary, used + 1);
+    shared_list->length = used;
+    result = 0;
 
-    return 0;
+    printf("Full file lists generated in shared memory\n");
+
+cleanup:
+    if (db != NULL)
+        fclose(db);
+
+    free(temporary);
+    return result;
 }
 
 int Create_Account(int client_fd)
