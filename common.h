@@ -48,3 +48,5 @@ int Send_List_File(int socket, const char *filepath);
 int Receive_Data(int socket, void *data, int len);
 int Write_List_File(const char *filepath, const char *data, uint32_t size);
 int Receive_List_File(int socket, const char *filepath);
+
+int Receive_List_Data(int socket, char **data, uint32_t *size);

@@ -175,12 +175,50 @@ int main()
 									if(receive_option == 1)
 									{
 										printf("Receive File List Request\n");
-										char filepath[128];
-										snprintf(filepath, sizeof(filepath),
-												"%s/%s.txt", CLIENT_LIST_DIR, id);
-										if (Receive_List_File(new_fd, filepath) != 0)
+										char *list_data = NULL;
+										uint32_t list_size = 0;
+										int update_result = 1;
+
+										printf("Receive File List Request\n");
+
+										/* 1. 네트워크 데이터 수신 - 세마포어 잠금 없음 */
+										if (Receive_List_Data(new_fd, &list_data, &list_size) != 0)
 										{
 											printf("Receive file list failed: %s\n", id);
+										}
+										else
+										{
+											/* 2. 수신 완료 후 세마포어 잠금 */
+											if (Semaphore_P() == 0)
+											{
+												/* 3. 개인 목록 파일 갱신 */
+												if (Update_Client_List_File(id, list_data, list_size) == 0)
+												{
+													/* 4. 공유 메모리 통합 목록 갱신 */
+													if (Write_Full_Lists() == 0)
+													{
+														update_result = 0;
+													}
+												}
+
+												/* 5. 모든 경로에서 잠금 해제 */
+												if (Semaphore_V() != 0)
+												{
+													printf("Semaphore unlock failed\n");
+													update_result = 1;
+												}
+											}
+
+											free(list_data);
+										}
+
+										if (update_result == 0)
+										{
+											printf("File list updated successfully: %s\n", id);
+										}
+										else
+										{
+											printf("File list update failed: %s\n", id);
 										}
 										break;
 									}

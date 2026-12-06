@@ -107,17 +107,25 @@ int Write_List_File(const char *filepath, const char *data, uint32_t size)
     return 0;
 }
 
-int Receive_List_File(int socket, const char *filepath)
+int Receive_List_Data(int socket, char **data, uint32_t *size_out)
 {
+    uint32_t network_size;
     uint32_t size;
     char *list;
 
-    if(Receive_Data(socket, &size, sizeof(size)) == -1)
+    if (data == NULL || size_out == NULL)
         return 1;
 
-    size = ntohl(size);
+    *data = NULL;
+    *size_out = 0;
 
-    if(size > 1024 * 1024)
+    /* 데이터 크기 수신 */
+    if (Receive_Data(socket, &network_size, sizeof(network_size)) == -1)
+        return 1;
+
+    size = ntohl(network_size);
+
+    if (size > 1024 * 1024)
     {
         printf("File size exceeds limit\n");
         return 1;
@@ -125,10 +133,11 @@ int Receive_List_File(int socket, const char *filepath)
 
     list = malloc((size_t)size + 1);
 
-    if(list == NULL)
+    if (list == NULL)
         return 1;
 
-    if(size > 0 && Receive_Data(socket, list, (int)size) == -1)
+    /* 실제 데이터 수신 */
+    if (size > 0 && Receive_Data(socket, list, (int)size) == -1)
     {
         free(list);
         return 1;
@@ -136,12 +145,25 @@ int Receive_List_File(int socket, const char *filepath)
 
     list[size] = '\0';
 
-    if(Write_List_File(filepath, list, size) != 0)
-    {
-        free(list);
+    *data = list;
+    *size_out = size;
+
+    return 0;
+}
+
+
+int Receive_List_File(int socket, const char *filepath)
+{
+    char *list = NULL;
+    uint32_t size = 0;
+    int result;
+
+    if (Receive_List_Data(socket, &list, &size) != 0)
         return 1;
-    }
+
+    result = Write_List_File(filepath, list, size);
 
     free(list);
-    return 0;
+
+    return result;
 }
