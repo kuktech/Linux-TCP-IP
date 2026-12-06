@@ -4,6 +4,30 @@
 #define SERV_PORT 4465
 #define P2P_port 4466
 
+static void Stop_P2P_Child(pid_t pid)
+{
+    if (pid <= 0)
+        return;
+
+    /* P2P 자식 프로세스 종료 요청 */
+    if (kill(pid, SIGTERM) == -1 && errno != ESRCH)
+    {
+        perror("P2P child kill");
+    }
+
+    /* 자식 프로세스 종료 대기 및 회수 */
+    while (waitpid(pid, NULL, 0) == -1)
+    {
+        if (errno == EINTR)
+            continue;
+
+        if (errno != ECHILD)
+            perror("P2P child wait");
+
+        break;
+    }
+}
+
 int main()
 {
 	int sockfd;
@@ -223,10 +247,12 @@ int main()
                 }
                 else if(select == LOG_OUT)
                 {   
+                    Stop_P2P_Child(p2p_pid);
                     close(sockfd);
                     return 0;
                 }
             }while(1);
+            Stop_P2P_Child(p2p_pid);
             close(sockfd);
             return 1;
         }

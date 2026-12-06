@@ -14,6 +14,7 @@
 #include <sys/wait.h>
 #include <sys/file.h>
 #include <fcntl.h>
+#include <signal.h>
 
 #define LOG_IN              1
 #define CREATE_ACCOUNT      2
