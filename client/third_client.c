@@ -123,11 +123,12 @@ int main()
             _exit(1);
         }
         else if (p2p_pid > 0)
-        {
+        {   
             int select = 0;
             char menu_msg[sizeof(MENU_MSG)];
             do
             {   
+                Loading("\n", 2);
                 if (Receive_Data(sockfd, menu_msg, sizeof(MENU_MSG) - 1) == -1)
                 {
                     printf("Receive menu fail\n");
@@ -197,7 +198,8 @@ int main()
                     return 0;
                 }
             }while(1);
-
+            close(sockfd);
+            return 1;
         }
         else
         {
@@ -254,8 +256,5 @@ int main()
         close(sockfd);
         return 1;
     }
-
-    
-
 	return 0;
 }

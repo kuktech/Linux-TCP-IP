@@ -262,7 +262,7 @@ int P2P_Server(int port)
         return 1;
     }
 
-    printf("[Child] P2P bind success (Port: %d)\n", port);
+    printf("\n[Child] P2P bind success (Port: %d)\n", port);
 
     /* listen */
     if (listen(server_sock, 5) == -1)
@@ -276,10 +276,10 @@ int P2P_Server(int port)
 
     /* 접속 대기 */
     while (1)
-    {
-        client_sock = accept(server_sock,
-                             (struct sockaddr *)&client_addr,
-                             &client_len);
+    {   
+        printf("child pid OK\n");
+        client_len = sizeof(client_addr);
+        client_sock = accept(server_sock,(struct sockaddr *)&client_addr, &client_len);
 
         if (client_sock == -1)
         {
@@ -294,6 +294,7 @@ int P2P_Server(int port)
                inet_ntoa(client_addr.sin_addr));
 
         /* 현재 단계에서는 접속 확인 후 종료 */
+        
         close(client_sock);
     }
 
