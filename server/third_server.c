@@ -186,7 +186,7 @@ int main()
 
 									break;
 
-								case RECEIVE_FULL_LIST:
+								case DOWNLOAD_FILE:
 									printf("Send Full File List Request\n");
 									if (Write_Full_Lists() != 0)
 										break;

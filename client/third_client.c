@@ -124,6 +124,7 @@ int main()
         }
         else if (p2p_pid > 0)
         {   
+            printf("pid OK %d\n", p2p_pid);
             int select = 0;
             char menu_msg[sizeof(MENU_MSG)];
             do
@@ -180,8 +181,12 @@ int main()
                     }
                     Loading("Return to option...", 3);
                 }
-                else if(select == RECEIVE_FULL_LIST)
+                else if(select == DOWNLOAD_FILE)
                 {
+                    char filename[512];
+                    char peer_ip[INET_ADDRSTRLEN];
+                    int peer_port;
+
                     if(Receive_List_File(sockfd, CLIENT_FULL_LIST) != 0)
                     {
                         printf("\nReceive full list fail, please retry\n");
@@ -189,7 +194,24 @@ int main()
                     else
                     {
                         printf("\nReceive full list Success\n");
+
+                        Print_Full_List();
+
+                        if (Select_P2P_File(filename, peer_ip, &peer_port) == 0)
+                        {
+                            int p2p_sock = Connect_P2P(peer_ip, peer_port);
+
+                            if (p2p_sock != -1)
+                            {
+                                printf("Connected to file provider\n");
+
+                                /* 다음 단계에서 파일 요청 및 수신 구현 */
+
+                                close(p2p_sock);
+                            }
+                        }
                     }
+
                     Loading("Return to option...", 3);
                 }
                 else if(select == LOG_OUT)

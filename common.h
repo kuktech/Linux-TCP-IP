@@ -18,7 +18,7 @@
 #define CREATE_ACCOUNT      2
 
 #define SEND_FILE_LIST      1
-#define RECEIVE_FULL_LIST   2
+#define DOWNLOAD_FILE       2
 #define LOG_OUT             3
 
 #define FAIL_MSG "Log in fail\n"
@@ -30,7 +30,7 @@
 
 #define MENU_MSG "==============Select option=============\n" \
                  "1. Send File List\n" \
-                 "2. Request File List\n" \
+                 "2. Download file\n" \
                  "3. Log out\n" \
                  "Select : "
 

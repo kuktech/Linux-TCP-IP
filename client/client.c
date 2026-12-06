@@ -262,7 +262,7 @@ int P2P_Server(int port)
         return 1;
     }
 
-    printf("\n[Child] P2P bind success (Port: %d)\n", port);
+    printf("[Child] P2P bind success (Port: %d)\n", port);
 
     /* listen */
     if (listen(server_sock, 5) == -1)
@@ -290,8 +290,7 @@ int P2P_Server(int port)
             break;
         }
 
-        printf("[Child] P2P client connected: %s\n",
-               inet_ntoa(client_addr.sin_addr));
+        printf("\n[Child] P2P client connected: %s\n", inet_ntoa(client_addr.sin_addr));
 
         /* 현재 단계에서는 접속 확인 후 종료 */
         
@@ -302,3 +301,123 @@ int P2P_Server(int port)
     return 1;
 }
 
+void Print_Full_List(void)
+{
+    FILE *fp = fopen(CLIENT_FULL_LIST, "r");
+    char line[1024];
+
+    if (fp == NULL)
+    {
+        perror("Open full_list.txt");
+        return;
+    }
+
+    printf("\n========== Available Files ==========\n");
+
+    while (fgets(line, sizeof(line), fp) != NULL)
+    {
+        printf("%s", line);
+    }
+
+    printf("=====================================\n");
+
+    fclose(fp);
+}
+
+int Select_P2P_File(char *filename, char *ip, int *port)
+{
+    FILE *fp;
+    char line[1024];
+
+    int number;
+    int selected;
+    int found = 0;
+
+    char owner[20];
+
+    printf("\nSelect file number : ");
+
+    if (scanf("%d", &selected) != 1)
+    {
+        while (getchar() != '\n');
+        return 1;
+    }
+
+    fp = fopen(CLIENT_FULL_LIST, "r");
+
+    if (fp == NULL)
+    {
+        perror("Open full_list.txt");
+        return 1;
+    }
+
+    while (fgets(line, sizeof(line), fp) != NULL)
+    {
+        if (sscanf(line, "%d %511s %19s %15s %d",
+                   &number, filename, owner, ip, port) != 5)
+        {
+            continue;
+        }
+
+        if (number == selected)
+        {
+            found = 1;
+            break;
+        }
+    }
+
+    fclose(fp);
+
+    if (!found)
+    {
+        printf("Invalid file number\n");
+        return 1;
+    }
+
+    printf("\nSelected File Information\n");
+    printf("Filename : %s\n", filename);
+    printf("Owner    : %s\n", owner);
+    printf("IP       : %s\n", ip);
+    printf("Port     : %d\n", *port);
+
+    return 0;
+}
+
+int Connect_P2P(const char *ip, int port)
+{
+    int p2p_sock;
+    struct sockaddr_in peer_addr;
+
+    p2p_sock = socket(AF_INET, SOCK_STREAM, 0);
+
+    if (p2p_sock == -1)
+    {
+        perror("P2P socket");
+        return -1;
+    }
+
+    memset(&peer_addr, 0, sizeof(peer_addr));
+
+    peer_addr.sin_family = AF_INET;
+    peer_addr.sin_port = htons(port);
+
+    if (inet_pton(AF_INET, ip, &peer_addr.sin_addr) != 1)
+    {
+        printf("Invalid IP address\n");
+        close(p2p_sock);
+        return -1;
+    }
+
+    if (connect(p2p_sock,
+                (struct sockaddr *)&peer_addr,
+                sizeof(peer_addr)) == -1)
+    {
+        perror("P2P connect");
+        close(p2p_sock);
+        return -1;
+    }
+
+    printf("P2P connection success: %s:%d\n", ip, port);
+
+    return p2p_sock;
+}
