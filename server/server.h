@@ -41,4 +41,3 @@ void Cleanup_IPC(void);
 int Semaphore_P(void);
 int Semaphore_V(void);
 
-int Update_Client_List_File(const char *id, const char *data, uint32_t size);

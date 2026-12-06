@@ -38,7 +38,6 @@
 
 #define CLIENT_LIST      "./file_list.txt"
 #define CLIENT_LIST_DIR  "./client_files"
-#define SERVER_FULL_LIST "./private/full_list.txt"
 #define CLIENT_FULL_LIST "./full_list.txt"
 
 
@@ -49,4 +48,3 @@ int Receive_Data(int socket, void *data, int len);
 int Write_List_File(const char *filepath, const char *data, uint32_t size);
 int Receive_List_File(int socket, const char *filepath);
 
-int Receive_List_Data(int socket, char **data, uint32_t *size);

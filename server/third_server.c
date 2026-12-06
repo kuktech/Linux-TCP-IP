@@ -170,76 +170,163 @@ int main()
 
 							switch(option)
 							{
-								case SEND_FILE_LIST:
-									int receive_option = Receive_Option(new_fd);
-									if(receive_option == 1)
+							case SEND_FILE_LIST:
+							{
+								int receive_option = Receive_Option(new_fd);
+
+								if (receive_option == 1)
+								{
+									char filepath[128];
+									char temp_path[] = "./client_files/.upload.XXXXXX";
+
+									int temp_fd;
+									int update_result = 1;
+									int lock_result = 0;
+
+									/* 사용자 파일 경로 생성 */
+									if (id[0] == '\0' ||
+										strchr(id, '/') != NULL ||
+										strchr(id, '\\') != NULL ||
+										strcmp(id, ".") == 0 ||
+										strcmp(id, "..") == 0)
 									{
-										printf("Receive File List Request\n");
-										char *list_data = NULL;
-										uint32_t list_size = 0;
-										int update_result = 1;
-
-										printf("Receive File List Request\n");
-
-										/* 1. 네트워크 데이터 수신 - 세마포어 잠금 없음 */
-										if (Receive_List_Data(new_fd, &list_data, &list_size) != 0)
-										{
-											printf("Receive file list failed: %s\n", id);
-										}
-										else
-										{
-											/* 2. 수신 완료 후 세마포어 잠금 */
-											if (Semaphore_P() == 0)
-											{
-												/* 3. 개인 목록 파일 갱신 */
-												if (Update_Client_List_File(id, list_data, list_size) == 0)
-												{
-													/* 4. 공유 메모리 통합 목록 갱신 */
-													if (Write_Full_Lists() == 0)
-													{
-														update_result = 0;
-													}
-												}
-
-												/* 5. 모든 경로에서 잠금 해제 */
-												if (Semaphore_V() != 0)
-												{
-													printf("Semaphore unlock failed\n");
-													update_result = 1;
-												}
-											}
-
-											free(list_data);
-										}
-
-										if (update_result == 0)
-										{
-											printf("File list updated successfully: %s\n", id);
-										}
-										else
-										{
-											printf("File list update failed: %s\n", id);
-										}
+										printf("Invalid client ID\n");
 										break;
 									}
-									else if (receive_option == 0)
+
+									int path_len = snprintf(filepath, sizeof(filepath),
+															"./client_files/%s.txt", id);
+
+									if (path_len < 0 || (size_t)path_len >= sizeof(filepath))
 									{
-										printf("Client canceled file list transmission\n");
+										printf("File path is too long\n");
+										break;
+									}
+
+									/* 1. 고유한 임시 파일 생성 */
+									temp_fd = mkstemp(temp_path);
+
+									if (temp_fd == -1)
+									{
+										perror("Create temporary file");
+										break;
+									}
+
+									close(temp_fd);
+
+									/* 2. Receive_List_File로 파일 수신 및 임시 저장 */
+									if (Receive_List_File(new_fd, temp_path) != 0)
+									{
+										printf("Receive file list failed: %s\n", id);
+										unlink(temp_path);
+										break;
+									}
+
+									/* 3. 공유 자원 접근 시작 */
+									if (Semaphore_P() != 0)
+									{
+										unlink(temp_path);
+										break;
+									}
+
+									lock_result = 1;
+
+									/* 4. 개인 파일 목록 교체 */
+									if (rename(temp_path, filepath) == 0)
+									{
+										/* 5. 통합 목록을 공유 메모리에 갱신 */
+										if (Write_Full_Lists() == 0)
+											update_result = 0;
 									}
 									else
 									{
-										printf("Invalid receive option: %d\n", receive_option);
+										perror("Replace client file list");
+										unlink(temp_path);
 									}
 
+									/* 6. 공유 자원 접근 종료 */
+									if (lock_result && Semaphore_V() != 0)
+									{
+										printf("Semaphore unlock failed\n");
+										update_result = 1;
+									}
+
+									if (update_result == 0)
+										printf("File list updated successfully: %s\n", id);
+									else
+										printf("File list update failed: %s\n", id);
+
+								}
+								else if (receive_option == 0)
+								{
+									printf("Client canceled file list transmission\n");
+								}
+								else
+								{
+									printf("Invalid receive option: %d\n", receive_option);
+								}
+
+								break;
+							}
+							case DOWNLOAD_FILE:
+							{
+								char *list_copy = NULL;
+								size_t list_size = 0;
+								uint32_t network_size;
+								int send_result = 1;
+
+								printf("Send Full File List Request\n");
+
+								/* 1. 공유 메모리 접근 시작 */
+								if (Semaphore_P() != 0)
 									break;
 
-								case DOWNLOAD_FILE:
-									printf("Send Full File List Request\n");
-									if (Write_Full_Lists() != 0)
-										break;
-									if (Send_List_File(new_fd, SERVER_FULL_LIST) != 0)
-										printf("Send full file list failed\n");
+								/* 2. 통합 목록 갱신 */
+								if (Write_Full_Lists() == 0)
+								{
+									list_size = shared_list->length;
+
+									list_copy = malloc(list_size > 0 ? list_size : 1);
+
+									if (list_copy != NULL)
+									{
+										memcpy(list_copy, shared_list->buffer, list_size);
+										send_result = 0;
+									}
+								}
+
+								/* 3. 공유 메모리 접근 종료 */
+								if (Semaphore_V() != 0)
+								{
+									printf("Semaphore unlock failed\n");
+									free(list_copy);
 									break;
+								}
+
+								if (send_result != 0)
+								{
+									printf("Full list copy failed\n");
+									free(list_copy);
+									break;
+								}
+
+								/* 4. 세마포어 해제 후 네트워크 전송 */
+								network_size = htonl((uint32_t)list_size);
+
+								if (Send_Data(new_fd, &network_size, sizeof(network_size)) == 0 &&
+									Send_Data(new_fd, list_copy, (int)list_size) == 0)
+								{
+									printf("Full file list sent successfully\n");
+								}
+								else
+								{
+									printf("Send full file list failed\n");
+								}
+
+								free(list_copy);
+								break;
+							}
+
 
 								case LOG_OUT:
 									printf("Client logout: %s\n", id);
