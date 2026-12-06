@@ -21,3 +21,4 @@ cmake-build-*/
 /server/private/
 /client/file_list.txt
 /client/full_list.txt
+/client/downloads
