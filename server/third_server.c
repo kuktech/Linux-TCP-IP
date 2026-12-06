@@ -87,9 +87,7 @@ int main()
 			if (request == LOG_IN)
 			{
 				do
-            	{	
-					
-
+            	{
 					if (Receive_Data(new_fd, id, sizeof(id)) == -1 || Receive_Data(new_fd, pw, sizeof(pw)) == -1)
 					{
 						printf("Receive login information fail\n");

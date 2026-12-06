@@ -219,6 +219,98 @@ int Get_Password(char *pw, size_t size)
     return 0;
 }
 
+int P2P_Send_File(int socket)
+{
+    char filename[P2P_FILENAME_SIZE] = {0};
+    char filepath[600];
+
+    uint32_t status;
+    uint32_t network_size;
+
+    int file_fd;
+    struct stat file_info;
+
+    char buffer[4096];
+    ssize_t read_size;
+
+    /* 요청 파일명 수신 */
+    if (Receive_Data(socket, filename, sizeof(filename)) == -1)
+        return 1;
+
+    filename[sizeof(filename) - 1] = '\0';
+
+    /* 요청 알림은 한 줄만 출력 */
+    printf("[Request] File download requested.\n");
+    fflush(stdout);
+
+    /* 경로 조작 방지 */
+    if (filename[0] == '\0' ||
+        strchr(filename, '/') != NULL ||
+        strchr(filename, '\\') != NULL ||
+        strcmp(filename, ".") == 0 ||
+        strcmp(filename, "..") == 0)
+    {
+        status = htonl(1);
+        Send_Data(socket, &status, sizeof(status));
+        return 1;
+    }
+
+    snprintf(filepath, sizeof(filepath), "./share/%s", filename);
+
+    /* 심볼릭 링크를 따라가지 않고 파일 열기 */
+    file_fd = open(filepath, O_RDONLY | O_NOFOLLOW);
+
+    if (file_fd == -1)
+    {
+        status = htonl(1);
+        Send_Data(socket, &status, sizeof(status));
+        return 1;
+    }
+
+    if (fstat(file_fd, &file_info) == -1 ||
+        !S_ISREG(file_info.st_mode) ||
+        file_info.st_size < 0 ||
+        (uint64_t)file_info.st_size > P2P_MAX_FILE_SIZE)
+    {
+        close(file_fd);
+
+        status = htonl(1);
+        Send_Data(socket, &status, sizeof(status));
+        return 1;
+    }
+
+    /* 전송 성공 상태 */
+    status = htonl(0);
+
+    if (Send_Data(socket, &status, sizeof(status)) == -1)
+    {
+        close(file_fd);
+        return 1;
+    }
+
+    /* 파일 크기 전송 */
+    network_size = htonl((uint32_t)file_info.st_size);
+
+    if (Send_Data(socket, &network_size, sizeof(network_size)) == -1)
+    {
+        close(file_fd);
+        return 1;
+    }
+
+    /* 파일 데이터 전송 */
+    while ((read_size = read(file_fd, buffer, sizeof(buffer))) > 0)
+    {
+        if (Send_Data(socket, buffer, (int)read_size) == -1)
+        {
+            close(file_fd);
+            return 1;
+        }
+    }
+
+    close(file_fd);
+
+    return (read_size == 0) ? 0 : 1;
+}
 
 int P2P_Server(int port)
 {
@@ -262,8 +354,6 @@ int P2P_Server(int port)
         return 1;
     }
 
-    printf("[Child] P2P bind success (Port: %d)\n", port);
-
     /* listen */
     if (listen(server_sock, 5) == -1)
     {
@@ -271,13 +361,10 @@ int P2P_Server(int port)
         close(server_sock);
         return 1;
     }
-
     printf("[Child] P2P server listening...\n");
-
     /* 접속 대기 */
     while (1)
     {   
-        printf("child pid OK\n");
         client_len = sizeof(client_addr);
         client_sock = accept(server_sock,(struct sockaddr *)&client_addr, &client_len);
 
@@ -292,7 +379,7 @@ int P2P_Server(int port)
 
         printf("\n[Child] P2P client connected: %s\n", inet_ntoa(client_addr.sin_addr));
 
-        /* 현재 단계에서는 접속 확인 후 종료 */
+        P2P_Send_File(client_sock);
         
         close(client_sock);
     }
@@ -421,3 +508,4 @@ int Connect_P2P(const char *ip, int port)
 
     return p2p_sock;
 }
+

@@ -1,5 +1,8 @@
 #include "../common.h"
 
+#define P2P_FILENAME_SIZE 512
+#define P2P_MAX_FILE_SIZE (100U * 1024U * 1024U)
+
 int Send_Option(int socket, int option);
 void Loading(const char *text, int sleep_count);
 

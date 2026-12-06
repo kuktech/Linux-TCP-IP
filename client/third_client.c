@@ -124,7 +124,6 @@ int main()
         }
         else if (p2p_pid > 0)
         {   
-            printf("pid OK %d\n", p2p_pid);
             int select = 0;
             char menu_msg[sizeof(MENU_MSG)];
             do
