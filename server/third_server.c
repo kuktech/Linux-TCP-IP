@@ -121,9 +121,55 @@ int main()
 						}
 
 						int p2p_port = 0;
-						if (Register_Client_Info(id, client_ip, &p2p_port) != 0)
+						int register_result = 1;
+						int lock_acquired = 0;
+
+						if (Semaphore_P() != 0)
 						{
-							printf("P2P port allocation failed: %s\n", id);
+							printf("Semaphore lock failed during login\n");
+							break;
+						}
+
+						lock_acquired = 1;
+
+						/* 1. clients.db에 접속 정보 등록 */
+						if (Register_Client_Info(id, client_ip, &p2p_port) == 0)
+						{
+							/* 2. 통합 목록 갱신 */
+							if (Write_Full_Lists() == 0)
+							{
+								register_result = 0;
+								registered = 1;
+							}
+							else
+							{
+								printf("Full list update failed after registration\n");
+
+								/* 통합 목록 갱신 실패 시 DB 등록 롤백 */
+								if (Remove_Client_Info(id) == 0)
+								{
+									Write_Full_Lists();
+								}
+								else
+								{
+									/* 롤백 실패 시 공통 정리부에서 재시도 */
+									registered = 1;
+								}
+							}
+						}
+
+						/* 3. 공유 자원 접근 종료 */
+						if (lock_acquired && Semaphore_V() != 0)
+						{
+							printf("Semaphore unlock failed during login\n");
+							close(new_fd);
+							close(sockfd);
+							exit(1);
+						}
+
+						if (register_result != 0)
+						{
+							printf("P2P port allocation or list update failed: %s\n", id);
 
 							snprintf(fail_msg, sizeof(fail_msg), "%s", FAIL_MSG);
 
@@ -132,6 +178,7 @@ int main()
 								printf("Send allocation failure message error\n");
 								break;
 							}
+
 							continue;
 						}
 						
@@ -376,16 +423,47 @@ int main()
 			
 			if (registered)
 			{
+    		int remove_result = 1;
+
+			if (Semaphore_P() == 0)
+			{
+				/* 1. clients.db에서 접속 정보 제거 */
 				if (Remove_Client_Info(id) == 0)
 				{
-					;
+					/* 2. 통합 목록 갱신 */
+					if (Write_Full_Lists() == 0)
+					{
+						remove_result = 0;
+					}
+					else
+					{
+						printf("Full list update failed after logout: %s\n", id);
+					}
+
+					/* DB에서는 제거됐으므로 재삭제하지 않음 */
+					registered = 0;
 				}
 				else
 				{
 					printf("Failed to remove client session: %s\n", id);
 				}
 
-				registered = 0;
+				/* 3. 공유 자원 접근 종료 */
+				if (Semaphore_V() != 0)
+				{
+					printf("Semaphore unlock failed during logout\n");
+					close(new_fd);
+					close(sockfd);
+					exit(1);
+				}
+				}
+				else
+				{
+					printf("Semaphore lock failed during logout: %s\n", id);
+				}
+
+				if (remove_result != 0)
+					printf("Client cleanup was not completed successfully: %s\n", id);
 			}
 			close(new_fd);
 			close(sockfd);

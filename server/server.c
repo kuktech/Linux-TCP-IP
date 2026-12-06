@@ -296,126 +296,32 @@ int Check_Account(const char *id, const char *pw)
     return 0;
 }
 
-int Update_Client_Info(const char *id, const char *ip)
-{
-    char temp_file[] = "./private/clients.tmp";
-    char saved_id[20];
-    char saved_ip[INET_ADDRSTRLEN];
-    int updated = 0;
-
-    FILE *lock_fp = fopen("./private/clients.lock", "a");
-    if (lock_fp == NULL)
-    {
-        perror("Open clients lock");
-        return 1;
-    }
-
-    if (flock(fileno(lock_fp), LOCK_EX) == -1)
-    {
-        perror("Lock clients.db");
-        fclose(lock_fp);
-        return 1;
-    }
-
-    FILE *src = fopen("./private/clients.db", "r");
-    FILE *dst = fopen(temp_file, "w");
-
-    if (dst == NULL)
-    {
-        perror("Open clients.tmp");
-        if (src != NULL) fclose(src);
-        flock(fileno(lock_fp), LOCK_UN);
-        fclose(lock_fp);
-        return 1;
-    }
-
-    if (src != NULL)
-    {
-        while (fscanf(src, "%19s %15s", saved_id, saved_ip) == 2)
-        {
-            if (strcmp(id, saved_id) == 0)
-            {
-                fprintf(dst, "%s %s\n", id, ip);
-                updated = 1;
-            }
-            else
-            {
-                fprintf(dst, "%s %s\n",
-                        saved_id, saved_ip);
-            }
-        }
-        fclose(src);
-    }
-
-    if (!updated)
-    {
-        fprintf(dst, "%s %s\n", id, ip);
-    }
-
-    fclose(dst);
-
-    if (rename(temp_file, "./private/clients.db") == -1)
-    {
-        perror("Update clients.db");
-        remove(temp_file);
-        flock(fileno(lock_fp), LOCK_UN);
-        fclose(lock_fp);
-        return 1;
-    }
-
-    chmod("./private/clients.db", 0600);
-
-    flock(fileno(lock_fp), LOCK_UN);
-    fclose(lock_fp);
-
-    printf("Client information updated: %s %s\n", id, ip);
-
-    return 0;
-}
-
 
 int Register_Client_Info(const char *id, const char *ip, int *p2p_port)
 {
     char temp_file[] = "./private/clients.tmp";
     char saved_id[20];
     char saved_ip[INET_ADDRSTRLEN];
+    char line[256];
     int saved_port;
 
     int port_used[P2P_PORT_MAX - P2P_PORT_MIN + 1] = {0};
     int assigned_port = -1;
 
-    FILE *lock_fp = NULL;
     FILE *src = NULL;
     FILE *dst = NULL;
 
-    char line[256];
-
     if (id == NULL || ip == NULL || p2p_port == NULL)
         return 1;
-
-    lock_fp = fopen("./private/clients.lock", "a");
-    if (lock_fp == NULL)
-    {
-        perror("Open clients lock");
-        return 1;
-    }
-
-    /* 동시 로그인으로 인한 중복 포트 할당 방지 */
-    if (flock(fileno(lock_fp), LOCK_EX) == -1)
-    {
-        perror("Lock clients.db");
-        fclose(lock_fp);
-        return 1;
-    }
 
     src = fopen("./private/clients.db", "r");
     if (src == NULL)
     {
         perror("Open clients.db");
-        goto ERROR;
+        return 1;
     }
 
-    /* 현재 사용 중인 포트 확인 */
+    /* 기존 접속 정보 확인 및 중복 로그인 검사 */
     while (fgets(line, sizeof(line), src) != NULL)
     {
         int fields = sscanf(line, "%19s %15s %d",
@@ -424,23 +330,31 @@ int Register_Client_Info(const char *id, const char *ip, int *p2p_port)
         if (fields < 2)
             continue;
 
-        /* 이미 로그인한 ID라면 중복 로그인 거부 */
         if (strcmp(id, saved_id) == 0)
         {
             printf("Client already logged in: %s\n", id);
             goto ERROR;
         }
 
-        if (fields == 3 && saved_port >= P2P_PORT_MIN && saved_port <= P2P_PORT_MAX && saved_port != SERV_PORT)
+        if (fields == 3 &&
+            saved_port >= P2P_PORT_MIN &&
+            saved_port <= P2P_PORT_MAX &&
+            saved_port != SERV_PORT)
         {
             port_used[saved_port - P2P_PORT_MIN] = 1;
         }
     }
 
+    if (ferror(src))
+    {
+        perror("Read clients.db");
+        goto ERROR;
+    }
+
     fclose(src);
     src = NULL;
 
-    /* 사용 가능한 가장 낮은 포트 탐색 */
+    /* 사용 가능한 P2P 포트 탐색 */
     for (int port = P2P_PORT_MIN; port <= P2P_PORT_MAX; port++)
     {
         if (port == SERV_PORT)
@@ -459,7 +373,7 @@ int Register_Client_Info(const char *id, const char *ip, int *p2p_port)
         goto ERROR;
     }
 
-    /* 임시 파일에 기존 정보와 신규 정보 기록 */
+    /* 기존 DB 내용을 임시 파일로 복사 */
     src = fopen("./private/clients.db", "r");
     dst = fopen(temp_file, "w");
 
@@ -478,6 +392,12 @@ int Register_Client_Info(const char *id, const char *ip, int *p2p_port)
                 perror("Write clients.tmp");
                 goto ERROR;
             }
+        }
+
+        if (ferror(src))
+        {
+            perror("Read clients.db");
+            goto ERROR;
         }
 
         fclose(src);
@@ -510,10 +430,8 @@ int Register_Client_Info(const char *id, const char *ip, int *p2p_port)
 
     *p2p_port = assigned_port;
 
-    printf("Client registered: %s %s P2P_PORT=%d\n", id, ip, assigned_port);
-
-    flock(fileno(lock_fp), LOCK_UN);
-    fclose(lock_fp);
+    printf("Client registered: %s %s P2P_PORT=%d\n",
+           id, ip, assigned_port);
 
     return 0;
 
@@ -525,17 +443,12 @@ int Register_Client_Info(const char *id, const char *ip, int *p2p_port)
         fclose(dst);
 
     remove(temp_file);
-
-    flock(fileno(lock_fp), LOCK_UN);
-    fclose(lock_fp);
-
     return 1;
 }
 
 
 int Remove_Client_Info(const char *id)
 {
-    FILE *lock_fp = NULL;
     FILE *src = NULL;
     FILE *dst = NULL;
 
@@ -550,25 +463,11 @@ int Remove_Client_Info(const char *id)
     if (id == NULL)
         return 1;
 
-    lock_fp = fopen("./private/clients.lock", "a");
-    if (lock_fp == NULL)
-    {
-        perror("Open clients lock");
-        return 1;
-    }
-
-    if (flock(fileno(lock_fp), LOCK_EX) == -1)
-    {
-        perror("Lock clients.db");
-        fclose(lock_fp);
-        return 1;
-    }
-
     src = fopen(db_file, "r");
     if (src == NULL)
     {
         perror("Open clients.db");
-        goto ERROR;
+        return 1;
     }
 
     dst = fopen(temp_file, "w");
@@ -626,17 +525,14 @@ int Remove_Client_Info(const char *id)
 
     chmod(db_file, 0600);
 
-    if (removed)
-        ;
-    else
+    if (!removed)
         printf("Client not found in DB: %s\n", id);
-
-    flock(fileno(lock_fp), LOCK_UN);
-    fclose(lock_fp);
+    else
+        printf("Client removed: %s\n", id);
 
     return 0;
 
-    ERROR:
+ERROR:
     if (src != NULL)
         fclose(src);
 
@@ -644,12 +540,9 @@ int Remove_Client_Info(const char *id)
         fclose(dst);
 
     remove(temp_file);
-
-    flock(fileno(lock_fp), LOCK_UN);
-    fclose(lock_fp);
-
     return 1;
 }
+
 int Semaphore_P(void)
 {
     struct sembuf operation;

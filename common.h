@@ -12,7 +12,6 @@
 #include <errno.h>
 #include <termios.h>
 #include <sys/wait.h>
-#include <sys/file.h>
 #include <fcntl.h>
 #include <signal.h>
 

@@ -29,8 +29,6 @@ int Check_Account(const char *id, const char *pw);
 int Register_Client_Info(const char *id, const char *ip, int *p2p_port);
 int Remove_Client_Info(const char *id);
 
-int Update_Client_Info(const char *id, const char *ip);
-
 extern int shm_id;
 extern int sem_id;
 extern Shared_List *shared_list;
