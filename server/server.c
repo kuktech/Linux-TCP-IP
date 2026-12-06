@@ -316,3 +316,166 @@ int Update_Client_Info(const char *id, const char *ip)
 
     return 0;
 }
+
+
+int Register_Client_Info(const char *id, const char *ip, int *p2p_port)
+{
+    char temp_file[] = "./private/clients.tmp";
+    char saved_id[20];
+    char saved_ip[INET_ADDRSTRLEN];
+    int saved_port;
+
+    int port_used[P2P_PORT_MAX - P2P_PORT_MIN + 1] = {0};
+    int assigned_port = -1;
+
+    FILE *lock_fp = NULL;
+    FILE *src = NULL;
+    FILE *dst = NULL;
+
+    char line[256];
+
+    if (id == NULL || ip == NULL || p2p_port == NULL)
+        return 1;
+
+    lock_fp = fopen("./private/clients.lock", "a");
+    if (lock_fp == NULL)
+    {
+        perror("Open clients lock");
+        return 1;
+    }
+
+    /* 동시 로그인으로 인한 중복 포트 할당 방지 */
+    if (flock(fileno(lock_fp), LOCK_EX) == -1)
+    {
+        perror("Lock clients.db");
+        fclose(lock_fp);
+        return 1;
+    }
+
+    src = fopen("./private/clients.db", "r");
+    if (src == NULL)
+    {
+        perror("Open clients.db");
+        goto ERROR;
+    }
+
+    /* 현재 사용 중인 포트 확인 */
+    while (fgets(line, sizeof(line), src) != NULL)
+    {
+        int fields = sscanf(line, "%19s %15s %d",
+                            saved_id, saved_ip, &saved_port);
+
+        if (fields < 2)
+            continue;
+
+        /* 이미 로그인한 ID라면 중복 로그인 거부 */
+        if (strcmp(id, saved_id) == 0)
+        {
+            printf("Client already logged in: %s\n", id);
+            goto ERROR;
+        }
+
+        if (fields == 3 &&
+            saved_port >= P2P_PORT_MIN &&
+            saved_port <= P2P_PORT_MAX &&
+            saved_port != SERV_PORT)
+        {
+            port_used[saved_port - P2P_PORT_MIN] = 1;
+        }
+    }
+
+    fclose(src);
+    src = NULL;
+
+    /* 사용 가능한 가장 낮은 포트 탐색 */
+    for (int port = P2P_PORT_MIN; port <= P2P_PORT_MAX; port++)
+    {
+        if (port == SERV_PORT)
+            continue;
+
+        if (port_used[port - P2P_PORT_MIN] == 0)
+        {
+            assigned_port = port;
+            break;
+        }
+    }
+
+    if (assigned_port == -1)
+    {
+        printf("No available P2P port\n");
+        goto ERROR;
+    }
+
+    /* 임시 파일에 기존 정보와 신규 정보 기록 */
+    src = fopen("./private/clients.db", "r");
+    dst = fopen(temp_file, "w");
+
+    if (dst == NULL)
+    {
+        perror("Open clients.tmp");
+        goto ERROR;
+    }
+
+    if (src != NULL)
+    {
+        while (fgets(line, sizeof(line), src) != NULL)
+        {
+            if (fputs(line, dst) == EOF)
+            {
+                perror("Write clients.tmp");
+                goto ERROR;
+            }
+        }
+
+        fclose(src);
+        src = NULL;
+    }
+
+    if (fprintf(dst, "%s %s %d\n",
+                id, ip, assigned_port) < 0)
+    {
+        perror("Write client information");
+        goto ERROR;
+    }
+
+    if (fclose(dst) != 0)
+    {
+        dst = NULL;
+        perror("Close clients.tmp");
+        goto ERROR;
+    }
+    dst = NULL;
+
+    /* DB 교체 */
+    if (rename(temp_file, "./private/clients.db") == -1)
+    {
+        perror("Update clients.db");
+        goto ERROR;
+    }
+
+    chmod("./private/clients.db", 0600);
+
+    *p2p_port = assigned_port;
+
+    printf("Client registered: %s %s P2P_PORT=%d\n",
+           id, ip, assigned_port);
+
+    flock(fileno(lock_fp), LOCK_UN);
+    fclose(lock_fp);
+
+    return 0;
+
+ERROR:
+    if (src != NULL)
+        fclose(src);
+
+    if (dst != NULL)
+        fclose(dst);
+
+    remove(temp_file);
+
+    flock(fileno(lock_fp), LOCK_UN);
+    fclose(lock_fp);
+
+    return 1;
+}
